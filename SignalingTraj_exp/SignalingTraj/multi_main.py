@@ -5,7 +5,7 @@ import sys
 import argparse
 import pandas as pd
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
 import torch
 import torch.optim as optim
 import numpy as np
