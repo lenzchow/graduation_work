@@ -178,8 +178,7 @@ if __name__ == '__main__':
 
     # spatial embedding
     spatial_A = load_graph_adj_mtx(UTG_file)
-    spatial_A_trans = np.zeros((spatial_A.shape[0], spatial_A.shape[1])) + 1e-10
-    spatial_A_trans[:,:] = spatial_A
+    spatial_A_trans = torch.as_tensor(spatial_A, dtype=torch.float32, device=device)
     args.id_size = spatial_A_trans.shape[0]
 
     f = open(pre_trained_road, mode = 'r')

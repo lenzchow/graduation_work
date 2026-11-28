@@ -109,8 +109,7 @@ if __name__ == '__main__':
                         filemode='a')
     # spatial embedding
     spatial_A = load_graph_adj_mtx(UTG_file)
-    spatial_A_trans = np.zeros((spatial_A.shape[0], spatial_A.shape[1])) + 1e-10
-    spatial_A_trans[:,:] = spatial_A
+    spatial_A_trans = torch.as_tensor(spatial_A, dtype=torch.float32, device=device)
 
     f = open(pre_trained_road, mode = 'r')
     lines = f.readlines()

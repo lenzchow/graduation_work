@@ -59,3 +59,11 @@ Local syntax checks and spatial-only contract checks pass. No server GPU trainin
 - Restored the SignalingTraj model interface to consume base-station embedding sequences only. Its diffusion-step embedding remains because it represents the DDPM noise step, not a real trajectory timestamp.
 - Removed calendar-hour embedding channels, temporal smoothness loss, timestamp inputs to training, and timestamp outputs from generation. Timestamps remain in raw data preprocessing only to sort each day's station visits into chronological order.
 - Generation now writes four columns per visit (area code, latitude, longitude, station index). Release evaluation reads that spatial-only format; the elapsed-time exposure check is skipped for SignalingTraj.
+
+## Final SignalingTraj code review
+
+- Replaced the hard-argmax graph penalty with a differentiable top-k transition penalty. It uses cosine similarity, matching the generator's station decoding, and treats graph values above 0.5 as observed transitions; preprocessing encodes absent transitions as 1e-10.
+- Convert the adjacency matrix to a float32 tensor on the selected device once per training call instead of copying it for every minibatch. The train and generation entrypoints reuse the same device tensor.
+- Added a regression test that checks the graph penalty is finite, nonzero, differentiable, and ignores the 1e-10 non-edge sentinel.
+- After pulling this change, retrain SignalingTraj before generating new outputs because the graph constraint now contributes a real gradient. No CoST-Diff files or running jobs are changed.
+- Verification from this workspace was limited to source review and source-string syntax validation; GPU training/generation still needs to be confirmed on the server.

@@ -2,6 +2,7 @@ import os
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from collections import Counter
 
 def std_normal(size):
@@ -11,38 +12,48 @@ def std_normal(size):
 
     return torch.normal(0, 1, size=size).cuda()
 
+def graph_constraint_loss(x0_hat, station_embeddings, adjacency, top_k=8, temperature=0.1):
+    """Penalize probability mass assigned to station transitions absent from the training graph."""
+    station_scores = torch.einsum(
+        "btf,nf->btn",
+        F.normalize(x0_hat, dim=-1),
+        F.normalize(station_embeddings, dim=-1),
+    )
+    k = min(top_k, station_embeddings.size(0))
+    candidate_scores, candidate_indices = station_scores.topk(k, dim=-1)
+    candidate_probs = torch.softmax(candidate_scores / temperature, dim=-1)
+
+    source = candidate_indices[:, :-1, :]
+    destination = candidate_indices[:, 1:, :]
+    edge_weights = adjacency[source.unsqueeze(-1), destination.unsqueeze(-2)]
+    valid_edges = edge_weights > 0.5
+    pair_probs = candidate_probs[:, :-1, :].unsqueeze(-1) * candidate_probs[:, 1:, :].unsqueeze(-2)
+    return (pair_probs * (~valid_edges).to(pair_probs.dtype)).sum(dim=(-2, -1)).mean()
+
+
 def diff_forward_x0_constraint(net, x, diffusion_hyperparams, SE, spatial_A_trans):
-    """
-    x: vectorized RNTraj
-    """
+    """Train the denoiser and penalize probability mass on transitions absent from the graph."""
     _dh = diffusion_hyperparams
-    T, Alpha_bar, Alpha = _dh["T"], _dh["alpha_bar"], _dh["alpha"]
-    
-    # audio = x
-    B, C, L = x.shape  # B is batchsize, C=1, L is audio length
-    diffusion_steps = torch.randint(T, size=(B,1,1)).cuda()  # randomly sample diffusion steps from 1~T
-    diffusion_steps_1 = torch.randint(1, size=(B,1,1)).cuda()  # randomly sample diffusion steps from 1~T
-    
-    z = std_normal(x.shape)
-    z_x1 = std_normal(x.shape)
-    
-    xt = torch.sqrt(Alpha_bar[diffusion_steps]) * x + torch.sqrt(1-Alpha_bar[diffusion_steps]) * z  # compute x_t from q(x_t|x_0)
-    #这里得到的是噪声, loss函数之一
-    pred_noise = net(xt, diffusion_steps.view(B,1))  # predict \epsilon according to \epsilon_\theta
-    
-    noise_func = nn.MSELoss()
-    xt_noise = noise_func(pred_noise, z)  #将预测的x0与真实的x0计算loss
-    
-    x0_hat = (xt - torch.sqrt(1-Alpha_bar[diffusion_steps]) * pred_noise) / torch.sqrt(Alpha_bar[diffusion_steps])
-    x0_loss = noise_func(x0_hat, x)
+    T, Alpha_bar = _dh["T"], _dh["alpha_bar"]
+    batch_size = x.shape[0]
+    diffusion_steps = torch.randint(T, size=(batch_size, 1, 1)).cuda()
+    noise = std_normal(x.shape)
 
-    id_sim = torch.einsum('btf,nf->btn',x0_hat,SE)
-    id_sim = id_sim.argmax(-1)
+    noisy_x = torch.sqrt(Alpha_bar[diffusion_steps]) * x + torch.sqrt(
+        1 - Alpha_bar[diffusion_steps]
+    ) * noise
+    predicted_noise = net(noisy_x, diffusion_steps.view(batch_size, 1))
 
-    mask = spatial_A_trans[id_sim[:, :-1], id_sim[:, 1:]] == 1e-10
-    loss = torch.sum(mask).float()
-    
-    return xt_noise, loss, x0_loss
+    mse = nn.MSELoss()
+    noise_loss = mse(predicted_noise, noise)
+    x0_hat = (
+        noisy_x - torch.sqrt(1 - Alpha_bar[diffusion_steps]) * predicted_noise
+    ) / torch.sqrt(Alpha_bar[diffusion_steps])
+    reconstruction_loss = mse(x0_hat, x)
+    constraint_loss = graph_constraint_loss(x0_hat, SE, spatial_A_trans)
+
+    return noise_loss, constraint_loss, reconstruction_loss
+
 
 def cal_x0_from_noise_ddpm(net, diffusion_hyperparams, batchsize, length,  feature):
     _dh = diffusion_hyperparams

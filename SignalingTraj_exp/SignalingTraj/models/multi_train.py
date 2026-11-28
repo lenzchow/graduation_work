@@ -66,6 +66,7 @@ def train(model, spatial_A_trans, SE, all_index_seqs, optimizer, log_vars, param
 
 
     SE = SE.to(device)
+    spatial_A_trans = torch.as_tensor(spatial_A_trans, dtype=torch.float32, device=device)
     
     cnt = 0
     # for ids, rates in next_batch(all_batch_id, all_batch_rate):
@@ -75,7 +76,6 @@ def train(model, spatial_A_trans, SE, all_index_seqs, optimizer, log_vars, param
         
         src_index_seqs = torch.tensor(indexs).long().to(device)
         
-        spatial_A_trans = torch.tensor(spatial_A_trans, dtype=torch.float).to(device)
         curr_time = time.time()
         optimizer.zero_grad()
         diff_loss, const_loss, x0_loss = model(spatial_A_trans, SE, src_index_seqs)  # T, B, id_size   and    T, B, 1
@@ -106,7 +106,7 @@ def generate_data(
 ):
     model.eval()
     SE = SE.to(device)
-    spatial_A_trans = torch.tensor(spatial_A_trans, dtype=torch.float).to(device)
+    spatial_A_trans = torch.as_tensor(spatial_A_trans, dtype=torch.float32, device=device)
     length2num = np.load(f"./data/{parameters.dataset}/gen_all/length_distri.npy")
     non_zero_lengths = np.flatnonzero(length2num)
     if non_zero_lengths.size == 0:

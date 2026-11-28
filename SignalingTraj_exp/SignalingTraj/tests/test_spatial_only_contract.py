@@ -1,6 +1,8 @@
 import ast
 import sys
 import tempfile
+
+import torch
 import unittest
 from pathlib import Path
 
@@ -9,6 +11,8 @@ sys.path.insert(0, str(REPO_ROOT / "privacy_eval"))
 from evaluate_release import read_generated_trajectories
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from models.diff_util import graph_constraint_loss
 
 
 def source(path):
@@ -16,6 +20,25 @@ def source(path):
 
 
 class SpatialOnlyContractTest(unittest.TestCase):
+    def test_graph_constraint_is_differentiable_and_ignores_nonedge_sentinel(self):
+        station_embeddings = torch.tensor(
+            [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]], dtype=torch.float32
+        )
+        x0_hat = torch.tensor(
+            [[[1.0, 0.0], [0.0, 1.0]]], dtype=torch.float32, requires_grad=True
+        )
+        adjacency = torch.full((3, 3), 1e-10, dtype=torch.float32)
+        adjacency[0, 0] = 1.0
+        adjacency[1, 1] = 1.0
+        loss = graph_constraint_loss(
+            x0_hat, station_embeddings, adjacency, top_k=2, temperature=0.5
+        )
+        loss.backward()
+        self.assertGreater(loss.item(), 0.0)
+        self.assertIsNotNone(x0_hat.grad)
+        self.assertTrue(torch.isfinite(x0_hat.grad).all().item())
+        self.assertGreater(x0_hat.grad.abs().sum().item(), 0.0)
+
     def test_diffusion_model_uses_station_sequences_only(self):
         tree = source("models/model.py")
         model_class = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Diff_RNTraj")
