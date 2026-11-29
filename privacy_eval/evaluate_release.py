@@ -41,6 +41,8 @@ def parse_args() -> argparse.Namespace:
         "--generated-dir", type=Path, required=True,
         help="One exact generate_data output directory; do not combine separate runs",
     )
+    parser.add_argument("--index-map", type=Path, default=None,
+                        help="Optional run-local index_uli_dict.json for adapted baselines")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-candidates", type=int, default=3000,
@@ -217,7 +219,7 @@ def main() -> int:
     model_root = repo_root / layout["root"]
     split_dir = repo_root / "privacy_eval" / "local" / "splits" / layout["split"] / args.operator
     artifacts = model_root / "data" / args.operator / "extra_file"
-    index_to_station = read_index_map(artifacts / "index_uli_dict.json")
+    index_to_station = read_index_map(args.index_map or (artifacts / "index_uli_dict.json"))
     station_vocabulary = set(index_to_station.values())
 
     train = read_real_trajectories(

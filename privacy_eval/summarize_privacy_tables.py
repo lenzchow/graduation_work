@@ -30,6 +30,7 @@ FAMILIES = {
             "exact_repetition",
             "black_box_mia",
             "spatial_near_duplicates",
+            "temporal_exposure",
             "transition_exposure",
         ),
     },

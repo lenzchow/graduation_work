@@ -15,6 +15,9 @@
 **/artifact_manifest.json
 CoST-Diff_exp/baseline_*.json
 CoST-Diff_exp/CoST-Diff_privacy_table.md
+SignalingTraj_exp/baseline_*.json
+SignalingTraj_exp/SignalingTraj_privacy_table.*
+SignalingTraj_exp/baselines/**/runs/
 *.pt
 *.pth
 *.ckpt

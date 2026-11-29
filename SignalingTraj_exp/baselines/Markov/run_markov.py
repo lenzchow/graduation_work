@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and evaluate a first-order Markov baseline on the CoST-Diff split."""
+"""Generate and evaluate a first-order Markov baseline on SignalingTraj data."""
 
 from __future__ import annotations
 
@@ -11,14 +11,10 @@ from pathlib import Path
 
 import numpy as np
 
-BASE = Path(__file__).resolve().parent
-ROOT = BASE.parents[2]
-BASELINE_UTILS = ROOT / "CoST-Diff_exp" / "baselines"
-sys.path.insert(0, str(BASELINE_UTILS))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from baseline_eval import evaluate_run
+from common import evaluate_baseline, load_signaling_operator, write_release
 from markov import fit_markov, generate_trajectories
-from split_data import load_operator_data, validate_target_lengths, write_generated
 
 
 def main() -> None:
@@ -29,15 +25,19 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
-    data = load_operator_data(ROOT, args.operator)
-    model = fit_markov(data.train_sequences, data.train_times, data.vocabulary_size)
-    generated = generate_trajectories(
-        model, data.target_lengths, np.random.default_rng(args.seed)
-    )
-    validate_target_lengths(generated, data.target_lengths)
+    root = Path(__file__).resolve().parents[3]
+    data = load_signaling_operator(root, args.operator)
+    model = fit_markov(data.train_sequences, data.train_times_minutes, data.vocabulary_size)
+    rng = np.random.default_rng(args.seed)
+    samples = generate_trajectories(model, data.target_lengths, rng)
+    generated = []
+    for stations, elapsed in samples:
+        start_minute = float(rng.choice(data.start_hours) * 60)
+        hours = [((start_minute + minute) % 1440) / 60 for minute in elapsed]
+        generated.append((stations, hours))
 
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_dir = BASELINE_UTILS / "markov" / "runs" / f"{args.operator}_{stamp}"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    run_dir = Path(__file__).resolve().parent / "runs" / f"{args.operator}_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=False)
     (run_dir / "training.json").write_text(
         json.dumps(
@@ -51,7 +51,9 @@ def main() -> None:
                 "holdout_used_for": "target trajectory-length histogram only",
                 "user_ids_used_for_generation": False,
                 "model": "global first-order station transition probabilities",
-                "time_model": "empirical positive inter-event gaps from train trajectories",
+                "time_model": "empirical positive inter-event gaps and training start-hour distribution",
+                "split_dir": str(data.split_dir),
+                "length_adaptation": "exact holdout length histogram",
             },
             ensure_ascii=False,
             indent=2,
@@ -59,10 +61,22 @@ def main() -> None:
         + "\n",
         encoding="utf-8",
     )
+    flattened = [(source, target, float(probability))
+                 for source, (stations, probabilities) in model.transitions.items()
+                 for target, probability in zip(stations, probabilities)]
+    np.savez_compressed(
+        run_dir / "adapted_train.npz",
+        initial_stations=model.initial_stations,
+        initial_probabilities=model.initial_probabilities,
+        transition_edges=np.asarray([(source, target) for source, target, _ in flattened], dtype=np.int64),
+        transition_probabilities=np.asarray([probability for _, _, probability in flattened], dtype=np.float64),
+        fallback_stations=model.fallback_stations,
+        fallback_probabilities=model.fallback_probabilities,
+        positive_gap_pool=model.gap_pool,
+    )
 
-    generated_dir = run_dir / "generated"
-    write_generated(generated_dir, generated, data)
-    evaluate_run("markov", args.operator, run_dir, generated, data, stamp)
+    generated_dir = write_release(run_dir, generated, data)
+    evaluate_baseline(root, "markov", data, run_dir, generated_dir, stamp)
     print(f"Markov complete: {len(generated)} trajectories -> {generated_dir}", flush=True)
 
 

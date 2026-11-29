@@ -72,6 +72,8 @@ def main() -> int:
     parser.add_argument("--model", choices=MODEL_LAYOUT, required=True)
     parser.add_argument("--operator", choices=("operator0", "operator1", "operator3"), required=True)
     parser.add_argument("--generated-dir", type=Path, required=True)
+    parser.add_argument("--index-map", type=Path, default=None,
+                        help="Optional run-local index_uli_dict.json for adapted baselines")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--threshold", type=float, default=0.8,
                         help="Exploratory near-duplicate threshold on transition-set Jaccard")
@@ -84,7 +86,9 @@ def main() -> int:
     root = Path(__file__).resolve().parents[1]
     model_root = root / layout["root"]
     split_dir = root / "privacy_eval/local/splits" / layout["split"] / args.operator
-    index_to_station = read_index_map(model_root / "data" / args.operator / "extra_file/index_uli_dict.json")
+    index_to_station = read_index_map(
+        args.index_map or (model_root / "data" / args.operator / "extra_file/index_uli_dict.json")
+    )
     vocabulary = set(index_to_station.values())
 
     train = read_real_trajectories(

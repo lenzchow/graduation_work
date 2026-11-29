@@ -1,4 +1,4 @@
-"""TimeGeo baseline extracted from the user-supplied CoST-Diff baselines.py.
+"""TimeGeo baseline adapted from the user's supplied baseline source.
 
 Original file header attribution: Qizhong Zhang, 2020.
 """
@@ -12,7 +12,7 @@ import numpy as np
 
 class Time_geo(object):
 
-    def __init__(self, region_input, pop_input, p_t_raw=None, pop_num=7, time_slot=10, rho=0.6, gamma=0.41, alpha=1.86, n_w=6.1, beta1=3.67, beta2=10, simu_slot=144):
+    def __init__(self, region_input, pop_input, p_t_raw=None, pop_num=7, time_slot=10, rho=0.6, gamma=0.41, alpha=1.86, n_w=6.1, beta1=3.67, beta2=10, simu_slot=144, start_times=None):
         
         super().__init__()
         self.time_slot = time_slot # time resolution is half an hour
@@ -24,6 +24,7 @@ class Time_geo(object):
         self.beta2 = beta2 # burst rate
         self.simu_slot = simu_slot
         self.pop_num = pop_num
+        self.start_times = start_times
 
         self.sample_region = region_input
         p_t_raw = p_t_raw if p_t_raw is not None else np.load('./data/operator0/handled_data/rhythm.npy', allow_pickle=True)
@@ -147,7 +148,9 @@ class Time_geo(object):
         for i in range(self.pop_num):
             pop_info.append({'n_w': self.n_w, 'beta1': self.beta1, 'beta2': self.beta2, 'home': self.home_location[i],
                             'feature': {'move_num': 0, 'move_distance': 0}, 'region_history': {}})
-            pop_info[i]['trace'] = np.array(self.individual_trace_simulate(pop_info[i], 1621785600, self.simu_slot))
+            start_time = (random.choice(self.start_times) if self.start_times
+                          else 1621785600)
+            pop_info[i]['trace'] = np.array(self.individual_trace_simulate(pop_info[i], start_time, self.simu_slot))
         return pop_info
 
 def padding(traj, tim_size):

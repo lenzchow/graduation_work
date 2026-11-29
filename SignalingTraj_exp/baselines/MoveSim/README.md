@@ -13,9 +13,21 @@ Codes for paper in KDD'20 (AI for COVID-19): Learning to Simulate Human Mobility
 * Numpy
 * Scipy
 
+## SignalingTraj baseline adapter
+
+`run_movesim.py` adapts the supplied generator and discriminator to SignalingTraj user-day splits. It builds transition and geographic inputs from `train.csv` and `base_station_train.csv`, trains only on training trajectories, and uses `holdout.csv` only for the exact output-length histogram. Generated trajectories are resampled to that histogram and written in the shared SignalingTraj privacy-evaluation format. Source user IDs are not saved or used to condition generation.
+
+From the repository root:
+
+```bash
+python SignalingTraj_exp/baselines/MoveSim/run_movesim.py --operator operator0 --seed 42 --epochs 10 --batch-size 32 --device auto
+```
+
+The common launcher also supports `BASELINES=markov timegeo movesim` and `OPERATORS="operator0 operator1 operator3"`. Checkpoints, adaptation data, generated releases, and evaluation reports remain local and must not be committed.
+
 ## Usage
 
-Pretrain and train new model:
+Original upstream GeoLife entry point:
 
 `python main.py --pretrain --data=geolife`
 

@@ -181,7 +181,8 @@ class ATGenerator(nn.Module):
             device=None,
             function=False, 
             starting_sample='zero',
-            starting_dist=None):
+            starting_dist=None,
+            spatial_matrices=None):
         """
 
         :param total_locations:
@@ -206,8 +207,11 @@ class ATGenerator(nn.Module):
         self.starting_sample = starting_sample
         self.function = function
         # process distance weights
-        self.M1 = np.load('../data/%s/M1.npy' % self.data)
-        self.M2 = np.load('../data/%s/M2.npy' % self.data)
+        if spatial_matrices is None:
+            self.M1 = np.load('../data/%s/M1.npy' % self.data)
+            self.M2 = np.load('../data/%s/M2.npy' % self.data)
+        else:
+            self.M1, self.M2 = spatial_matrices
 
         
         if self.starting_sample == 'real':
@@ -415,7 +419,7 @@ class ATGenerator(nn.Module):
 
         return pred
 
-    def sample(self, batch_size, seq_len, x=None):
+    def sample(self, batch_size, seq_len, x=None, time_seq=None):
         """
 
         :param batch_size: int, size of a batch of training data
@@ -449,8 +453,10 @@ class ATGenerator(nn.Module):
             if s > 0:
                 samples.append(x)
             for i in range(s, seq_len):
-                t = torch.LongTensor([i%24]).to(self.device)
-                t = t.repeat(batch_size).reshape(batch_size, -1)
+                if time_seq is None:
+                    t = torch.full((batch_size, 1), (i - 1) % 24, dtype=torch.long, device=self.device)
+                else:
+                    t = time_seq[:, i - 1:i].long().to(self.device)
                 x = self.step(x,t)
                 x = x.multinomial(1)
                 samples.append(x)
