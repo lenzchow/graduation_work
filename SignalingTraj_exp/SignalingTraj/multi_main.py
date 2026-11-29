@@ -12,7 +12,6 @@ import numpy as np
 from utils.utils import save_json_data, create_dir, load_pkl_data
 from common.mbr import MBR
 from common.spatial_func import SPoint, distance
-from common.road_network import load_rn_shp
 from torch.optim.lr_scheduler import StepLR
 
 

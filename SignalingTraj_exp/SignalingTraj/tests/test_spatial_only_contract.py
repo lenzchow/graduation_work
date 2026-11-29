@@ -67,6 +67,14 @@ class SpatialOnlyContractTest(unittest.TestCase):
             )
         self.assertEqual(trajectories, [("station-a", "station-b")])
 
+    def test_training_entrypoint_does_not_import_legacy_road_network(self):
+        tree = source("multi_main.py")
+        legacy_import = any(
+            isinstance(node, ast.ImportFrom) and node.module == "common.road_network"
+            for node in tree.body
+        )
+        self.assertFalse(legacy_import)
+
     def test_training_and_generation_do_not_load_or_predict_timestamps(self):
         files = ["multi_main.py", "models/multi_train.py", "generate_data.py"]
         combined = "\n".join((ROOT / path).read_text(encoding="utf-8") for path in files)
