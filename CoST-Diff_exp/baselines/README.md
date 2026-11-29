@@ -1,6 +1,6 @@
 # CoST-Diff Baselines on the Existing Split
 
-These runners train TrajSynVAE, ERTPP, and MIRAGE from the existing CoST-Diff `train.csv`. They do not create or reshuffle splits. The matching `holdout.csv` is used only to count eligible user-day trajectories by length; those counts set the number and length of generated trajectories. The custom evaluator then compares generated trajectories with both train and holdout.
+These runners generate or train Markov, TrajSynVAE, ERTPP, and MIRAGE from the existing CoST-Diff `train.csv`. They do not create or reshuffle splits. The matching `holdout.csv` is used only to count eligible user-day trajectories by length; those counts set the number and length of generated trajectories. The custom evaluator then compares generated trajectories with both train and holdout.
 
 ## Source split and columns
 
@@ -19,13 +19,14 @@ Each run saves a compressed, model-specific `adapted_train.npz` beside its check
 
 | Baseline | Native training representation |
 | --- | --- |
+| Markov | Global initial-station probabilities, first-order station transitions, and positive inter-event gaps from training trajectories. |
 | ERTPP | Station-index sequence and inter-event minutes (`L` station IDs, `L-1` gaps), plus training start minute distribution. |
 | TrajSynVAE | Station IDs, time-of-day minutes, sojourn/gap minutes, and an internal train-user index per event. The original `main.py` split/preprocess path is bypassed. |
 | MIRAGE | Station IDs shifted by one for padding, area-code mark IDs, GPS, hour-of-day, revisit flags, and `L+1` day-normalized intervals including the end-of-day survival interval. |
 
 All models learn from `train.csv` only. No holdout rows or identities are passed to a model. The holdout length histogram controls generation count; this is explicitly recorded in each run's `training.json` or `adaptation.json`.
 
-## Run all three baselines
+## Run all four baselines
 
 From the repository root, after activating the environment containing PyTorch, NumPy, and the baseline dependencies:
 
@@ -34,11 +35,11 @@ chmod +x CoST-Diff_exp/baselines/run_split_baselines.sh
 CUDA_VISIBLE_DEVICES=1 \
 PYTHON_BIN="$(command -v python)" \
 OPERATORS="operator0 operator1 operator3" \
-BASELINES="ertpp trajsynvae mirage" \
+BASELINES="markov ertpp trajsynvae mirage" \
 bash CoST-Diff_exp/baselines/run_split_baselines.sh
 ```
 
-With `CUDA_VISIBLE_DEVICES=1`, PyTorch sees that physical GPU as `cuda:0`; no `DEVICE` override is needed. The script processes operators and baselines sequentially, stops on the first error, and does not rerun preprocessing or split creation. To rerun only one baseline/operator, set for example `BASELINES=mirage OPERATORS=operator0`.
+With `CUDA_VISIBLE_DEVICES=1`, PyTorch sees that physical GPU as `cuda:0`; no `DEVICE` override is needed. The script processes operators and baselines sequentially, stops on the first error, and does not rerun preprocessing or split creation. To rerun only one baseline/operator, set for example `BASELINES=markov OPERATORS=operator0`. Markov does not require a GPU or training hyperparameters; its seed can be set with `MARKOV_SEED`.
 
 Epoch and batch settings can be overridden with `ERTPP_EPOCHS`, `ERTPP_BATCH_SIZE`, `TRAJSYNVAE_EPOCHS`, `TRAJSYNVAE_BATCH_SIZE`, `TRAJSYNVAE_LATENT_SIZE`, `MIRAGE_EPOCHS`, `MIRAGE_VAE_EPOCHS`, `MIRAGE_BATCH_SIZE`, and `MIRAGE_GENERATE_BATCH_SIZE`.
 

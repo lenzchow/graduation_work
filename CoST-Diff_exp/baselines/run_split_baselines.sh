@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PYTHON_BIN="${PYTHON_BIN:-python}"
-BASELINES="${BASELINES:-ertpp trajsynvae mirage}"
+BASELINES="${BASELINES:-markov ertpp trajsynvae mirage}"
 OPERATORS="${OPERATORS:-operator0 operator1 operator3}"
 DEVICE="${DEVICE:-}"
 
@@ -15,6 +15,11 @@ command -v "$PYTHON_BIN" >/dev/null || {
 for operator in $OPERATORS; do
     for baseline in $BASELINES; do
         case "$baseline" in
+            markov)
+                echo "== $operator / Markov: generate, evaluate =="
+                PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/SignalingTraj_exp/baselines/Markov/run_markov.py" \
+                    --operator "$operator" --seed "${MARKOV_SEED:-42}"
+                ;;
             ertpp)
                 args=(--operator "$operator" --epochs "${ERTPP_EPOCHS:-20}" \
                       --batch-size "${ERTPP_BATCH_SIZE:-256}")
@@ -40,7 +45,7 @@ for operator in $OPERATORS; do
                 PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/run_mirage.py" "${args[@]}"
                 ;;
             *)
-                echo "Unsupported baseline '$baseline'. Choose ertpp, trajsynvae, or mirage." >&2
+                echo "Unsupported baseline '$baseline'. Choose markov, ertpp, trajsynvae, or mirage." >&2
                 exit 2
                 ;;
         esac
