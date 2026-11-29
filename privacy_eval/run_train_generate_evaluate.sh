@@ -1,4 +1,3 @@
-/Users/zoulinzi/.zprofile:3: no such file or directory: /usr/local/Homebrew/bin/brew
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -134,12 +133,14 @@ done
 
 for model in $MODELS; do
     root="$(model_root "$model")"
+    RESULT_DIR="$root/privacy_results"
+    mkdir -p "$RESULT_DIR"
     for operator in $OPERATORS; do
         split_dir="$ROOT/privacy_eval/local/splits/$(split_model "$model")/$operator"
         echo "== $model / $operator: split and preprocessing artifacts are ready; begin training =="
 
         if [[ "$model" == "signaling" ]]; then
-            graph_report="$REPORT_DIR/signaling_graph_${operator}.json"
+            graph_report="$RESULT_DIR/signaling_${operator}_graph.json"
             "$PYTHON_BIN" "$ROOT/privacy_eval/audit_signaling_graph.py" \
                 --model-root "$root" --operator "$operator" \
                 --embedding "$root/data/$operator/graph/road_embed_$EMBED_MODE.txt" \
@@ -164,15 +165,15 @@ for model in $MODELS; do
         echo "Evaluating output: $generated_dir"
         "$PYTHON_BIN" "$ROOT/privacy_eval/evaluate_release.py" \
             --model "$model" --operator "$operator" --generated-dir "$generated_dir" \
-            --output "$REPORT_DIR/${model}_${operator}_release_${report_tag}.json"
+            --output "$RESULT_DIR/${model}_${operator}_release_${report_tag}.json"
         if [[ "$model" == "cost" ]]; then
             "$PYTHON_BIN" "$ROOT/privacy_eval/evaluate_temporal_exposure.py" \
                 --model "$model" --operator "$operator" --generated-dir "$generated_dir" \
-                --output "$REPORT_DIR/${model}_${operator}_temporal_${report_tag}.json"
+                --output "$RESULT_DIR/${model}_${operator}_temporal_${report_tag}.json"
         fi
         "$PYTHON_BIN" "$ROOT/privacy_eval/evaluate_spatial_near_duplicates.py" \
             --model "$model" --operator "$operator" --generated-dir "$generated_dir" \
-            --output "$REPORT_DIR/${model}_${operator}_spatial_near_duplicates_${report_tag}.json"
+            --output "$RESULT_DIR/${model}_${operator}_spatial_near_duplicates_${report_tag}.json"
 
         if [[ "$model" == "cost" ]]; then
             time_tag="${generated_dir##*curTime}"
@@ -185,9 +186,10 @@ for model in $MODELS; do
             "$PYTHON_BIN" "$ROOT/privacy_eval/evaluate_condition_source.py" \
                 --generated-dir "$generated_dir" --manifest "$manifest" \
                 --index-seqs "$root/data/$operator/gen_all/index_seqs.bin" \
-                --output "$REPORT_DIR/cost_${operator}_condition_source_${report_tag}.json"
+                --output "$RESULT_DIR/cost_${operator}_condition_source_${report_tag}.json"
         fi
     done
+    "$PYTHON_BIN" "$ROOT/privacy_eval/summarize_privacy_tables.py" --root "$ROOT" --model "$model"
 done
 
-echo "Training, generation, and implemented release checks finished. Reports are in $REPORT_DIR"
+echo "Training, generation, release checks, and summary tables finished. See each model's privacy_results directory."
