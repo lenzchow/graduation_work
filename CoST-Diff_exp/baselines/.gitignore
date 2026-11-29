@@ -1,0 +1,5 @@
+**/*.pem
+**/.DS_Store
+**/.ipynb_checkpoints/
+**/*.ipynb
+**/data_vae/operator*/
