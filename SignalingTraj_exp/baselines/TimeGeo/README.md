@@ -1,5 +1,10 @@
-# TimeGeo reference
+# TimeGeo
 
-The TimeGeo implementation is included in [TrajSynVAE/baselines.py](../TrajSynVAE/baselines.py), supplied from the user's local CoST-Diff baseline directory. The file also contains Semi-Markov and Hawkes baseline code.
+This directory contains only the TimeGeo implementation and the helper functions it requires.
 
-The source header attributes the code to Qizhong Zhang. This is a third-party baseline implementation, not an official release by the original TimeGeo authors.
+- Implementation: [timegeo.py](timegeo.py)
+- Extracted from the user-provided `CoST-Diff_exp/baselines/TrajSynVAE/baselines.py`.
+- Original source header attribution is preserved in the file.
+- The extraction includes the `Time_geo` model, `TimeGeo` generation wrapper, and the trajectory conversion helpers used by that wrapper.
+
+The extracted Python file passed syntax compilation.
