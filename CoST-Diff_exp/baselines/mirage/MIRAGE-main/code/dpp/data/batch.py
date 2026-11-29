@@ -1,1 +1,137 @@
-ýK®Ïó¢ébŸ8¿Îšè~)^Þz,¹È_ŠW¨­Ø«yËh¯/î²¿å¡Æ¥üz&yºÞÃöâŸöë{–×÷'BF÷&6€ ¦g&öÒG—–ær–×÷'BÆ—7BÂ÷F–öæÀ ¦g&öÒGçWF–Ç2–×÷'BF÷DF–7BÂE÷6WVVæ6P¦g&öÒç6WVVæ6R–×÷'B6WVVæ6P  ¦6Æ72&F6‚„F÷DF–7B“ ¢"" ¢&F6‚6öç6—7F–æröbFFVB6WVVæ6W2à ¢W7VÆÇ’6öç7G'V7FVBW6–ærF†Rg&öÕöÆ—7BÖWF†öBà ¢&w3 ¢–çFW%÷F–ÖW3¢FFVB–çFW"ÖWfVçBF–ÖW2Â6†R†&F6…÷6—¦RÂ6WöÆVâ¢Ö6³¢Ö6²–æF–6F–ærv†–6‚–çFW%÷F–ÖW26÷'&W7öæBFòö'6W'fVBWfVçG0¢†æBæ÷BFòFF–ær’Â6†R†&F6…÷6—¦RÂ6WöÆVâ¢Ö&·3¢FFVBÖ&·276ö6–FVBv—F‚V6‚WfVçBÂ6†R†&F6…÷6—¦RÂ6WöÆVâ¢"" ¢FVbõö–æ—Eõò‡6VÆbÂ–çFW%÷F–ÖW3¢F÷&6‚åFVç6÷"Â6†V6¶–ç3¢F÷&6‚åFVç6÷"ÂF•ö†÷W#¢F÷&6‚åFVç6÷"ÂÖ6³¢F÷&6‚åFVç6÷"ÂÀ¢Ö&·3¢÷F–öæÅ·F÷&6‚åFVç6÷%ÒÒæöæRÂ6Wö–Gƒ¢÷F–öæÅ·F÷&6‚åFVç6÷%ÒÒæöæRÂw3¤÷F–öæÅ·F÷&6‚åFVç6÷%ÒÒæöæRÂ&Wf—6—C¤÷F–öæÅ·F÷&6‚åFVç6÷%ÒÒæöæRÂ¢¦·v&w2“ ¢6VÆbæ–çFW%÷F–ÖW2Ò–çFW%÷F–ÖW0¢6VÆbæÖ6²ÒÖ6°¢6VÆbæÖ&·2ÒÖ&·0  ¢6VÆbæ6†V6¶–ç2Ò6†V6¶–ç0¢6VÆbæw3Öw0¢6VÆbç&Wf—6—C×&Wf—6—@¢6VÆbæF•ö†÷W"ÒF•ö†÷W ¢6VÆbç6Wö–G‚Ò6Wö–G€ ¢f÷"¶W’ÂfÇVR–â·v&w2æ—FV×2‚“ ¢6VÆe¶¶W•ÒÒfÇVP ¢6VÆbå÷fÆ–FFUö&w2‚ ¢&÷W'G¢FVb6—¦R‡6VÆb“ ¢""$çVÖ&W"öb6WVVæ6W2–âF†R&F6‚â"" ¢&WGW&â6VÆbæ–çFW%÷F–ÖW2ç6†U³Ð ¢&÷W'G¢FVbÖ…÷6WöÆVâ‡6VÆb“ ¢""$ÆVæwF‚öbF†RFFVB6WVVæ6W2â"" ¢&WGW&â6VÆbæ–çFW%÷F–ÖW2ç6†U³Ð ¢FVb÷fÆ–FFUö&w2‡6VÆb“ ¢""$6†V6²–bÆÂFVç6÷'2†fR6÷'&V7B6†W2â"" ¢–b6VÆbæ–çFW%÷F–ÖW2ææF–ÒÒ# ¢&—6RfÇVTW'&÷"€¢b&–çFW%÷F–ÖW2×W7B&R"ÖBFVç6÷"†v÷B·6VÆbæ–çFW%÷F–ÖW2ææF–×ÒÖB’ ¢¢–b6VÆbæÖ6²ç6†RÒ‡6VÆbç6—¦RÂ6VÆbæÖ…÷6WöÆVâ“ ¢&—6RfÇVTW'&÷"€¢b&Ö6²×W7B&Röb6†R†&F6…÷6—¦S×·6VÆbç6—¦WÒÂ ¢b"Ö…÷6WöÆVã×·6VÆbæÖ…÷6WöÆVçÒ’Âv÷B·6VÆbæÖ6²ç6†WÒ ¢¢–b6VÆbæÖ&·2—2æ÷BæöæRæB6VÆbæÖ&·2ç6†RÒ‡6VÆbç6—¦RÂ6VÆbæÖ…÷6WöÆVâ“ ¢&—6RfÇVTW'&÷"€¢b&Ö&·2×W7B&Röb6†R†&F6…÷6—¦S×·6VÆbç6—¦WÒÂ ¢b"Ö…÷6WöÆVã×·6VÆbæÖ…÷6WöÆVçÒ’Âv÷B·6VÆbæÖ&·2ç6†WÒ ¢ ¢7FF–6ÖWF†ö@¢FVbg&öÕöÆ—7B‡6WVVæ6W3¢Æ—7Eµ6WVVæ6UÒ“ ¢&F6…÷6—¦RÒÆVâ‡6WVVæ6W2¢2&VÖVÖ&W"F†BÆVâ‡6W’ÒÆVâ‡6Wæ–çFW%÷F–ÖW2’ÒÆVâ‡6WæÖ&·2’²¢26–æ6R6Wæ–çFW%÷F–ÖW2Ç6ò–æ6ÇVFW2F†R7W'f—fÂF–ÖRVçF–ÂEöVæ@¢Ö…÷6WöÆVâÒÖ‚†ÆVâ‡6W’f÷"6W–â6WVVæ6W2¢–çFW%÷F–ÖW2ÒE÷6WVVæ6R…·6Wæ–çFW%÷F–ÖW2f÷"6W–â6WVVæ6W5ÒÂÖ…öÆVãÖÖ…÷6WöÆVâ ¢6æWrFFVB–æf÷&ÖF–öâf÷"7F–À ¢6†V6¶–ç3×E÷6WVVæ6R…·6Wæ6†V6¶–ç2f÷"6W–â6WVVæ6W5ÒÂÖ…öÆVãÖÖ…÷6WöÆVâ¢F•ö†÷W#×E÷6WVVæ6R…·6WæF•ö†÷W"f÷"6W–â6WVVæ6W5ÒÂÖ…öÆVãÖÖ…÷6WöÆVâ¢w3×E÷6WVVæ6R…·6Wæw2f÷"6W–â6WVVæ6W5ÒÂÖ…öÆVãÖÖ…÷6WöÆVâ¢&Wf—6—C×E÷6WVVæ6R…·6Wç&Wf—6—Bf÷"6W–â6WVVæ6W5ÒÂÖ…öÆVãÖÖ…÷6WöÆVâ ¢6Wö–GƒÕ·6Wç6Wö–G‚f÷"6W–â6WVVæ6W5Ð ¢GG—RÒ6WVVæ6W5³Òæ–çFW%÷F–ÖW2æGG—P¢FWf–6RÒ6WVVæ6W5³Òæ–çFW%÷F–ÖW2æFWf–6P¢Ö6²ÒF÷&6‚ç¦W&÷2†&F6…÷6—¦RÂÖ…÷6WöÆVâÂFWf–6SÖFWf–6RÂGG—SÖGG—R’6f÷"FV×÷&ÂW6VvP  ¢f÷"’Â6W–âVçVÖW&FR‡6WVVæ6W2“ ¢Ö6µ¶’Â¦ÆVâ‡6W’ÒÒÒ  ¢–b6WVVæ6W5³ÒæÖ&·2—2æ÷BæöæS ¢Ö&·2ÒE÷6WVVæ6R…·6WæÖ&·2f÷"6W–â6WVVæ6W5ÒÂÖ…öÆVãÖÖ…÷6WöÆVâ¢VÇ6S ¢Ö&·2ÒæöæP ¢&WGW&â&F6‚†–çFW%÷F–ÖW3Ö–çFW%÷F–ÖW2Â6†V6¶–ç3Ö6†V6¶–ç2ÂF•ö†÷W#ÖF•ö†÷W"Â6Wö–Gƒ×6Wö–G‚Âw3Öw2ÂÖ6³ÖÖ6²ÂÖ&·3ÖÖ&·2Â&Wf—6—C×&Wf—6—B ¢FVbvWE÷6WVVæ6R‡6VÆbÂ–Gƒ¢–çBÂw5öF–7C¢F–7B’Óâ6WVVæ6S ¢ÆVæwF‚Ò–çB‡6VÆbæÖ6µ¶–G…Òç7VÒ‚Ó’’²¢–çFW%÷F–ÖW2Ò6VÆbæ–çFW%÷F–ÖW5¶–G‚Â¦ÆVæwF…Ð¢–b6VÆbæÖ&·2—2æ÷BæöæS ¢Ö&·2Ò6VÆbæÖ&·5¶–G‚Â¦ÆVæwF‚ÒÐ¢VÇ6S ¢Ö&·2ÒæöæP ¢2Ö6³×6VÆbæÖ6µ¶–G…Ð ¢6†V6¶–ç2Ò6VÆbæ6†V6¶–ç5¶–G‚Â¦ÆVæwF‚ÒÐ¢–b6VÆbæw2—2æ÷BæöæS ¢w2Ò6VÆbæw5¶–G‚Â¦ÆVæwF‚ÒÐ¢VÇ6S ¢w3ÕµÐ¢f÷"¶W’–â6†V6¶–ç3 ¢w5÷7G#Öw5öF–7E¶¶W’æ—FVÒ‚•Òç7Æ—B‚rÂr¢w2æVæB…¶fÆöB†w5÷7G%³Ò’ÆfÆöB†w5÷7G%³Ò•Ò ¢–b6VÆbæF•ö†÷W"—2æ÷BæöæS ¢F•ö†÷W"Ò6VÆbæF•ö†÷W%¶–G‚Â¦ÆVæwF‚ÒÐ¢VÇ6S ¢F•ö†÷W#×F÷&6‚æfÆö÷"‚†–çFW%÷F–ÖW2æ7V×7VÒ‚Ó•³¢ÓÒ’£#BS#B ¢–b6VÆbç6Wö–G‚—2æ÷BæöæS ¢6Wö–G‚Ò6VÆbç6Wö–G…¶–G…Ð¢VÇ6S ¢6Wö–G‚ÒæöæP ¢–b6VÆbç&Wf—6—B—2æ÷BæöæS ¢&Wf—6—BÒ6VÆbç&Wf—6—E¶–G…Ð¢VÇ6S ¢&Wf—6—BÒæöæP¢2DôDó¢&V6÷fW"FF—F–öæÂGG&–'WFW2‡76VBF‡&÷Vv‚·v&w2’g&öÒF†R&F6€¢&WGW&â6WVVæ6R†–çFW%÷F–ÖW3Ö–çFW%÷F–ÖW2Â6†V6¶–ç3Ö6†V6¶–ç2Âw3Öw2ÂF•ö†÷W#ÖF•ö†÷W"Â6Wö–Gƒ×6Wö–G‚ÂÖ&·3ÖÖ&·2Â&Wf—6—C×&Wf—6—B ¢FVbFõöÆ—7B‡6VÆbÆw5öF–7B’ÓâÆ—7Eµ6WVVæ6UÓ ¢""$6öçfW'B&F6‚–çFòÆ—7Böbf&–&ÆRÖÆVæwF‚6WVVæ6W2â"" ¢&WGW&â·6VÆbævWE÷6WVVæ6R†–G‚Æw5öF–7B’f÷"–G‚–â&ævR‡6VÆbç6—¦R•Ð
+import torch
+
+from typing import List, Optional
+
+from dpp.utils import DotDict, pad_sequence
+from .sequence import Sequence
+
+
+class Batch(DotDict):
+    """
+    A batch consisting of padded sequences.
+
+    Usually constructed using the from_list method.
+
+    Args:
+        inter_times: Padded inter-event times, shape (batch_size, seq_len)
+        mask: Mask indicating which inter_times correspond to observed events
+            (and not to padding), shape (batch_size, seq_len)
+        marks: Padded marks associated with each event, shape (batch_size, seq_len)
+    """
+    def __init__(self, inter_times: torch.Tensor, checkins: torch.Tensor, day_hour: torch.Tensor, mask: torch.Tensor, \
+                   marks: Optional[torch.Tensor] = None, seq_idx: Optional[torch.Tensor] = None, gps:Optional[torch.Tensor] = None, revisit:Optional[torch.Tensor] = None, **kwargs):
+        self.inter_times = inter_times
+        self.mask = mask
+        self.marks = marks
+
+
+        self.checkins = checkins
+        self.gps=gps
+        self.revisit=revisit
+        self.day_hour = day_hour
+        self.seq_idx = seq_idx
+
+        for key, value in kwargs.items():
+            self[key] = value
+
+        self._validate_args()
+
+    @property
+    def size(self):
+        """Number of sequences in the batch."""
+        return self.inter_times.shape[0]
+
+    @property
+    def max_seq_len(self):
+        """Length of the padded sequences."""
+        return self.inter_times.shape[1]
+
+    def _validate_args(self):
+        """Check if all tensors have correct shapes."""
+        if self.inter_times.ndim != 2:
+            raise ValueError(
+                f"inter_times must be a 2-d tensor (got {self.inter_times.ndim}-d)"
+            )
+        if self.mask.shape != (self.size, self.max_seq_len):
+            raise ValueError(
+                f"mask must be of shape (batch_size={self.size}, "
+                f" max_seq_len={self.max_seq_len}), got {self.mask.shape}"
+            )
+        if self.marks is not None and self.marks.shape != (self.size, self.max_seq_len):
+            raise ValueError(
+                f"marks must be of shape (batch_size={self.size},"
+                f" max_seq_len={self.max_seq_len}), got {self.marks.shape}"
+            )
+
+    @staticmethod
+    def from_list(sequences: List[Sequence]):
+        batch_size = len(sequences)
+        # Remember that len(seq) = len(seq.inter_times) = len(seq.marks) + 1
+        # since seq.inter_times also includes the survival time until t_end
+        max_seq_len = max(len(seq) for seq in sequences)
+        inter_times = pad_sequence([seq.inter_times for seq in sequences], max_len=max_seq_len)
+
+        #new added information for spatial
+
+        checkins=pad_sequence([seq.checkins for seq in sequences], max_len=max_seq_len)
+        day_hour=pad_sequence([seq.day_hour for seq in sequences], max_len=max_seq_len)
+        gps=pad_sequence([seq.gps for seq in sequences], max_len=max_seq_len)
+        revisit=pad_sequence([seq.revisit for seq in sequences], max_len=max_seq_len)
+
+        seq_idx=[seq.seq_idx for seq in sequences]
+
+        dtype = sequences[0].inter_times.dtype
+        device = sequences[0].inter_times.device
+        mask = torch.zeros(batch_size, max_seq_len, device=device, dtype=dtype) #for temporal useage
+
+
+        for i, seq in enumerate(sequences):
+            mask[i, :len(seq) - 1] = 1
+
+
+        if sequences[0].marks is not None:
+            marks = pad_sequence([seq.marks for seq in sequences], max_len=max_seq_len)
+        else:
+            marks = None
+
+        return Batch(inter_times=inter_times, checkins=checkins, day_hour=day_hour, seq_idx=seq_idx, gps=gps, mask=mask, marks=marks, revisit=revisit)
+
+    def get_sequence(self, idx: int, gps_dict: dict) -> Sequence:
+        length = int(self.mask[idx].sum(-1)) + 1
+        inter_times = self.inter_times[idx, :length]
+        if self.marks is not None:
+            marks = self.marks[idx, :length - 1]
+        else:
+            marks = None
+
+        # mask=self.mask[idx]
+
+        checkins = self.checkins[idx, :length - 1]
+        if self.gps is not None:
+            gps = self.gps[idx, :length - 1]
+        else:
+            gps=[]
+            for key in checkins:
+                gps_str=gps_dict[key.item()].split(',')
+                gps.append([float(gps_str[0]),float(gps_str[1])])
+
+        if self.day_hour is not None:
+            day_hour = self.day_hour[idx, :length - 1]
+        else:
+            day_hour=torch.floor((inter_times.cumsum(-1)[:-1])*24%24)
+
+        if self.seq_idx is not None:
+            seq_idx = self.seq_idx[idx]
+        else:
+            seq_idx = None
+
+        if self.revisit is not None:
+            revisit = self.revisit[idx]
+        else:
+            revisit = None
+        # TODO: recover additional attributes (passed through kwargs) from the batch
+        return Sequence(inter_times=inter_times, checkins=checkins, gps=gps, day_hour=day_hour, seq_idx=seq_idx, marks=marks, revisit=revisit)
+
+    def to_list(self,gps_dict) -> List[Sequence]:
+        """Convert a batch into a list of variable-length sequences."""
+        return [self.get_sequence(idx,gps_dict) for idx in range(self.size)]

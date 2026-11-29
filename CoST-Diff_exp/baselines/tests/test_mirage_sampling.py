@@ -1,1 +1,27 @@
-ıK®Ïó¢ébŸ8¿Îšè~)^Şz,¹È_ŠW¨­Ø«yËh¯/î²¿å¡Æ¥üz&yºŞÃöâŸöë{–×÷'B7—0¦–×÷'BVæ—GFW7@¦g&öÒF†Æ–"–×÷'BF€ ¦–×÷'BF÷&6€ ¤Ô•$tUô4ôDRÒF‚…õöf–ÆUõò’ç&W6öÇfR‚’ç&VçG5³Òò&Ö—&vR"ò$Ô•$tRÖÖ–â"ò&6öFR §7—2çF‚æ–ç6W'BƒÂ7G"„Ô•$tUô4ôDR’ ¦g&öÒGæÖöFVÇ2äÔ•$tR–×÷'BÔ•$tP  ¦6Æ72Ö—&vU6×Æ–æuFW7G2‡Væ—GFW7BåFW7D66R“ ¢FVbFW7EöW‡Æ÷&F–öåö—5öf–æ—FU÷v†VåöÆÅöÆö6F–öç5÷vW&U÷6VVâ‡6VÆb“ ¢ÖöFVÂÒÔ•$tR†çVÕöÖ&·3Ó2Â6WVVæ6Uö6÷VçCÓ"ÂçVÕöÆö6F–öç3ÓB¢6öçFW‡BÒF÷&6‚ç¦W&÷2ƒÂÂÖöFVÂçö•öÆ–æV"æ–åöfVGW&W2¢ÆÅ÷6VVâÒF÷&6‚æöæW2ƒÂÂÖöFVÂæçVÕöÆö6F–öç2ÂGG—S×F÷&6‚æ&ööÂ ¢&ö&&–Æ—F–W2ÒÖöFVÂæW‡Æ÷&UöÖV6†æ—6Ò†6öçFW‡BÂÆÅ÷6VVâÂ6×ÆSÕG'VR ¢6VÆbæ76W'EG'VR‡F÷&6‚æ—6f–æ—FR‡&ö&&–Æ—F–W2’æÆÂ‚’¢6VÆbæ76W'EG'VR‡F÷&6‚æÆÆ6Æ÷6R‡&ö&&–Æ—F–W2ç7VÒ‚Ó’ÂF÷&6‚æöæW2ƒÂ’’¢6VÆbæ76W'EG'VR‡F÷&6‚æÆÆ6Æ÷6R‡&ö&&–Æ—F–W2ÂF÷&6‚ægVÆÂ‚ƒÂÂ2’Âò2’’  ¦–bõöæÖUõòÓÒ%õöÖ–åõò# ¢Væ—GFW7BæÖ–â‚
+import sys
+import unittest
+from pathlib import Path
+
+import torch
+
+MIRAGE_CODE = Path(__file__).resolve().parents[1] / "mirage" / "MIRAGE-main" / "code"
+sys.path.insert(0, str(MIRAGE_CODE))
+
+from dpp.models.MIRAGE import MIRAGE
+
+
+class MirageSamplingTests(unittest.TestCase):
+    def test_exploration_is_finite_when_all_locations_were_seen(self):
+        model = MIRAGE(num_marks=3, sequence_count=2, num_locations=4)
+        context = torch.zeros(1, 1, model.poi_linear.in_features)
+        all_seen = torch.ones(1, 1, model.num_locations, dtype=torch.bool)
+
+        probabilities = model.explore_mechanism(context, all_seen, sample=True)
+
+        self.assertTrue(torch.isfinite(probabilities).all())
+        self.assertTrue(torch.allclose(probabilities.sum(-1), torch.ones(1, 1)))
+        self.assertTrue(torch.allclose(probabilities, torch.full((1, 1, 3), 1 / 3)))
+
+
+if __name__ == "__main__":
+    unittest.main()

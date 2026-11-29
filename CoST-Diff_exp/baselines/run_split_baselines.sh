@@ -1,1 +1,52 @@
-ýK®Ïó¢ébŸ8¿Îšè~)^Þz,¹È_ŠW¨­Ø«yËh¯/î²¿å¡Æ¥üz&yºÞÃöâŸöë{2÷W7"ö&–âöVçb&6€§6WBÔVWVò—Vf–À ¥$ôõCÒ"B†6B"B†F—&æÖR"G´$4…õ4õU$4U³×Ò"’òââòââ"bbvB’ ¥•D„ôåô$”ãÒ"Gµ•D„ôåô$”ã¢×—F†öçÒ ¤$4TÄ”äU3Ò"G´$4TÄ”äU3¢ÖW'GG&§7–çfRÖ—&vWÒ ¤õU$Dõ%3Ò"G´õU$Dõ%3¢Ö÷W&F÷#÷W&F÷#÷W&F÷#7Ò ¤DUd”4SÒ"G´DUd”4S¢×Ò  ¦6öÖÖæB×b"E•D„ôåô$”â"âöFWböçVÆÂÇÂ°¢V6†ò%—F†öâW†V7WF&ÆRæ÷Bf÷VæC¢E•D„ôåô$”â"âc ¢W†—B§Ð ¦f÷"÷W&F÷"–âDõU$Dõ%3²Fð¢f÷"&6VÆ–æR–âD$4TÄ”äU3²Fð¢66R"F&6VÆ–æR"–à¢W'G¢&w3Ò‚ÒÖ÷W&F÷""F÷W&F÷""ÒÖWö6‡2"G´U%EôUô4…3¢Ó#Ò"À¢ÒÖ&F6‚×6—¦R"G´U%Eô$D4…õ4•¤S¢Ó#SgÒ"¢µ²×¢"DDUd”4R"ÕÒÇÂ&w2³Ò‚ÒÖFWf–6R"DDUd”4R"¢V6†ò#ÓÒF÷W&F÷"òU%E¢G&–âÂvVæW&FRÂWfÇVFRÓÒ ¢•D„ôåTä%TddU$TCÓ"E•D„ôåô$”â""E$ôõBô6õ5BÔF–feöW‡ö&6VÆ–æW2÷'VåöW'Gç’""G¶&w5´×Ò ¢³°¢G&§7–çfR¢&w3Ò‚ÒÖ÷W&F÷""F÷W&F÷""ÒÖWö6‡2"GµE$¥5”ådUôUô4…3¢Ó#Ò"À¢ÒÖ&F6‚×6—¦R"GµE$¥5”ådUô$D4…õ4•¤S¢Ó#‡Ò"À¢ÒÖÆFVçB×6—¦R"GµE$¥5”ådUôÄDTåEõ4•¤S¢Ó3'Ò"¢µ²×¢"DDUd”4R"ÕÒÇÂ&w2³Ò‚ÒÖFWf–6R"DDUd”4R"¢V6†ò#ÓÒF÷W&F÷"òG&¥7–ådS¢G&–âÂvVæW&FRÂWfÇVFRÓÒ ¢•D„ôåTä%TddU$TCÓ"E•D„ôåô$”â""E$ôõBô6õ5BÔF–feöW‡ö&6VÆ–æW2÷'Vå÷G&§7–çfRç’""G¶&w5´×Ò ¢³°¢Ö—&vR¢&w3Ò‚ÒÖ÷W&F÷""F÷W&F÷""ÒÖWö6‡2"G´Ô•$tUôUô4…3¢Ó#Ò"À¢Ò×fRÖWö6‡2"G´Ô•$tUõdUôUô4…3¢ÓWÒ"À¢ÒÖ&F6‚×6—¦R"G´Ô•$tUô$D4…õ4•¤S¢ÓcGÒ"À¢ÒÖvVæW&FRÖ&F6‚×6—¦R"G´Ô•$tUôtTäU$DUô$D4…õ4•¤S¢Ó3'Ò"¢µ²×¢"DDUd”4R"ÕÒÇÂ&w2³Ò‚ÒÖFWf–6R"DDUd”4R"¢V6†ò#ÓÒF÷W&F÷"òÔ•$tS¢G&–âÂvVæW&FRÂWfÇVFRÓÒ ¢•D„ôåTä%TddU$TCÓ"E•D„ôåô$”â""E$ôõBô6õ5BÔF–feöW‡ö&6VÆ–æW2÷'VåöÖ—&vRç’""G¶&w5´×Ò ¢³°¢¢¢V6†ò%Vç7W÷'FVB&6VÆ–æRrF&6VÆ–æRrâ6†ö÷6RW'GÂG&§7–çfRÂ÷"Ö—&vRâ"âc ¢W†—B ¢³°¢W60¢FöæP¦FöæP ¦V6†ò#ÓÒ'V–ÆB6õ5BÔF–fb&—f7’7VÖÖ'’F&ÆRÓÒ ¥•D„ôåTä%TddU$TCÓ"E•D„ôåô$”â""E$ôõB÷&—f7•öWfÂ÷7VÖÖ&—¦U÷&—f7•÷F&ÆW2ç’"À¢Ò×&ö÷B"E$ôõB"ÒÖÖöFVÂ6÷7@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PYTHON_BIN="${PYTHON_BIN:-python}"
+BASELINES="${BASELINES:-ertpp trajsynvae mirage}"
+OPERATORS="${OPERATORS:-operator0 operator1 operator3}"
+DEVICE="${DEVICE:-}"
+
+command -v "$PYTHON_BIN" >/dev/null || {
+    echo "Python executable not found: $PYTHON_BIN" >&2
+    exit 1
+}
+
+for operator in $OPERATORS; do
+    for baseline in $BASELINES; do
+        case "$baseline" in
+            ertpp)
+                args=(--operator "$operator" --epochs "${ERTPP_EPOCHS:-20}" \
+                      --batch-size "${ERTPP_BATCH_SIZE:-256}")
+                [[ -z "$DEVICE" ]] || args+=(--device "$DEVICE")
+                echo "== $operator / ERTPP: train, generate, evaluate =="
+                PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/run_ertpp.py" "${args[@]}"
+                ;;
+            trajsynvae)
+                args=(--operator "$operator" --epochs "${TRAJSYNVAE_EPOCHS:-20}" \
+                      --batch-size "${TRAJSYNVAE_BATCH_SIZE:-128}" \
+                      --latent-size "${TRAJSYNVAE_LATENT_SIZE:-32}")
+                [[ -z "$DEVICE" ]] || args+=(--device "$DEVICE")
+                echo "== $operator / TrajSynVAE: train, generate, evaluate =="
+                PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/run_trajsynvae.py" "${args[@]}"
+                ;;
+            mirage)
+                args=(--operator "$operator" --epochs "${MIRAGE_EPOCHS:-20}" \
+                      --vae-epochs "${MIRAGE_VAE_EPOCHS:-5}" \
+                      --batch-size "${MIRAGE_BATCH_SIZE:-64}" \
+                      --generate-batch-size "${MIRAGE_GENERATE_BATCH_SIZE:-32}")
+                [[ -z "$DEVICE" ]] || args+=(--device "$DEVICE")
+                echo "== $operator / MIRAGE: train, generate, evaluate =="
+                PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/run_mirage.py" "${args[@]}"
+                ;;
+            *)
+                echo "Unsupported baseline '$baseline'. Choose ertpp, trajsynvae, or mirage." >&2
+                exit 2
+                ;;
+        esac
+    done
+done
+
+echo "== Build CoST-Diff privacy summary table =="
+PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/privacy_eval/summarize_privacy_tables.py" \
+    --root "$ROOT" --model cost

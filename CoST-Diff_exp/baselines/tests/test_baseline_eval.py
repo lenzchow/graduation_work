@@ -1,1 +1,59 @@
-ıK®Ïó¢ébŸ8¿Îšè~)^Şz,¹È_ŠW¨­Ø«yËh¯/î²¿å¡Æ¥üz&yºŞÃöâŸöë{–×÷'B§6öà¦–×÷'BFV×f–ÆP¦–×÷'BVæ—GFW7@¦g&öÒF†Æ–"–×÷'BF€ ¦–×÷'B7—0 ¤$4TÄ”äUôD•"ÒF‚…õöf–ÆUõò’ç&W6öÇfR‚’ç&VçG5³Ğ§7—2çF‚æ–ç6W'BƒÂ7G"„$4TÄ”äUôD•"’¦g&öÒVæ—GFW7BæÖö6²–×÷'BF6€ ¦–×÷'B&6VÆ–æUöWfÀ¦g&öÒ7Æ—EöFF–×÷'B÷W&F÷$FF  ¦6Æ72&6VÆ–æTWfÇVF–öåFW7G2‡Væ—GFW7BåFW7D66R“ ¢FVbFW7E÷F‡5÷&W6öÇfU÷Fõö6†V6¶÷WE÷&ö÷B‡6VÆb“ ¢W‡V7FVE÷&ö÷BÒF‚…õöf–ÆUõò’ç&W6öÇfR‚’ç&VçG5³5Ğ¢6VÆbæ76W'DWVÂ†&6VÆ–æUöWfÂå$ôõBÂW‡V7FVE÷&ö÷B ¢FVbFW7E÷&W÷'Eöf–ÆW5÷W6UöW†—7F–æuö6÷7E÷F&ÆUö6öçG&7B‡6VÆb“ ¢v—F‚FV×f–ÆRåFV×÷&'”F—&V7F÷'’‚’2F× ¢&ö÷BÒF‚‡F×¢7Æ—BÒ&ö÷Bò'&—f7•öWfÂöÆö6Â÷7Æ—G2ô6õ5BÔF–feöW‡ô6õ5BÔF–fbö÷W&F÷# ¢7Æ—BæÖ¶F—"‡&VçG3ÕG'VR¢ÖöFVÂÒ&ö÷Bò$6õ5BÔF–feöW‡ô6õ5BÔF–fböFFö÷W&F÷#öW‡G&öf–ÆR ¢ÖöFVÂæÖ¶F—"‡&VçG3ÕG'VR¢†ÖöFVÂò'VÆ•ö–æFW…öF–7Bæ§6öâ"’çw&—FU÷FW‡B†§6öâæGV×2‡²&#¢Â&"#¢Ò’ÂVæ6öF–æsÒ'WFbÓ‚"¢†ÖöFVÂò&–æFW…÷VÆ•öF–7Bæ§6öâ"’çw&—FU÷FW‡B†§6öâæGV×2‡²##¢&"Â##¢&"'Ò’ÂVæ6öF–æsÒ'WFbÓ‚"¢&÷w2Ò°¢&5öçVÖ&W"Æ5öF’Æ5÷VÆ’Æ5÷F–ÖW7F×"À¢¥¶b'G&–âÆCÇ²‚vr–b’R"ÓÒVÇ6Rv"r—ÒÇ³s¶’£cÒ"f÷"’–â&ævRƒ•ÒÀ¢¥¶b&†VÆBÆC"Ç²‚vr–b’R"ÓÒVÇ6Rv"r—ÒÇ³s¶’£cÒ"f÷"’–â&ævRƒ•ÒÀ¢Ğ¢‡7Æ—Bò'G&–âæ77b"’çw&—FU÷FW‡B‚%Æâ"æ¦ö–â…·&÷w5³ÒÂ§&÷w5³£ÕÒ’²%Æâ"ÂVæ6öF–æsÒ'WFbÓ‚"¢‡7Æ—Bò&†öÆF÷WBæ77b"’çw&—FU÷FW‡B‚%Æâ"æ¦ö–â…·&÷w5³ÒÂ§&÷w5³¥ÕÒ’²%Æâ"ÂVæ6öF–æsÒ'WFbÓ‚"¢FFÒ÷W&F÷$FF€¢G&–å÷6WVVæ6W3Õµ¶’R"f÷"’–â&ævRƒ•ÕÒÀ¢G&–å÷F–ÖW3Õµ¶fÆöB†’’f÷"’–â&ævRƒ•ÕÒÂG&–å÷W6W'3Õ²'G&–â%ÒÀ¢G&–å÷7F'EöÖ–çWFW3Õ³ãÒÂF&vWEöÆVæwF‡3×³¢ÒÀ¢–æFW…÷Fõ÷7FF–öã×²##¢&"Â##¢&"'ÒÀ¢–æFW…÷Fõö&V6öFS×²##¢'‚"Â##¢'’'ÒÀ¢–æFW…÷FõöÆEöÆöã×²##¢ƒãÂ"ã’Â##¢ƒ2ãÂBã—ÒÀ¢¢'VâÒ&ö÷Bò''Vâ ¢'VâæÖ¶F—"‚¢v—F‚F6‚æö&¦V7B†&6VÆ–æUöWfÂÂ%$ôõB"Â&ö÷B“ ¢&6VÆ–æUöWfÂæWfÇVFU÷'Vâ‚&W'G"Â&÷W&F÷#"Â'VâÀ¢²…¶’R"f÷"’–â&ævRƒ•ÒÂ¶fÆöB†’’f÷"’–â&ævRƒ•Ò•ÒÂFFÂ'FW7B"¢&VÆV6RÒ§6öâæÆöG2‚‡&ö÷Bò$6õ5BÔF–feöW‡ö&6VÆ–æUöW'Gö÷W&F÷#÷&VÆV6U÷FW7Bæ§6öâ"’ç&VE÷FW‡B‚’¢6VÆbæ76W'DWVÂ‡&VÆV6U²&6÷VçG2%Õ²&vVæW&FVE÷G&¦V7F÷&–W2%ÒÂ¢6VÆbæ76W'D–â‚&&Æ6µö&÷…öF—7Fæ6UöÖ–÷&ö&R"Â&VÆV6R¢6VÆbæ76W'EG'VR‚‡'Vâò&vVæW&FVBæ§6öâ"’æ—5öf–ÆR‚’¢6VÆbæ76W'EG'VR‚‡&ö÷Bò$6õ5BÔF–feöW‡ö&6VÆ–æUöW'Gö÷W&F÷#÷7F–ÅöæV%öGWÆ–6FW5÷FW7Bæ§6öâ"’æ—5öf–ÆR‚’¢6VÆbæ76W'EG'VR‚‡&ö÷Bò$6õ5BÔF–feöW‡ö&6VÆ–æUöW'Gö÷W&F÷#÷FV×÷&Å÷FW7Bæ§6öâ"’æ—5öf–ÆR‚’  ¦–bõöæÖUõòÓÒ%õöÖ–åõò# ¢Væ—GFW7BæÖ–â‚
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import sys
+
+BASELINE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASELINE_DIR))
+from unittest.mock import patch
+
+import baseline_eval
+from split_data import OperatorData
+
+
+class BaselineEvaluationTests(unittest.TestCase):
+    def test_paths_resolve_to_checkout_root(self):
+        expected_root = Path(__file__).resolve().parents[3]
+        self.assertEqual(baseline_eval.ROOT, expected_root)
+
+    def test_report_files_use_existing_cost_table_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            split = root / "privacy_eval/local/splits/CoST-Diff_exp/CoST-Diff/operator0"
+            split.mkdir(parents=True)
+            model = root / "CoST-Diff_exp/CoST-Diff/data/operator0/extra_file"
+            model.mkdir(parents=True)
+            (model / "uli_index_dict.json").write_text(json.dumps({"a": 0, "b": 1}), encoding="utf-8")
+            (model / "index_uli_dict.json").write_text(json.dumps({"0": "a", "1": "b"}), encoding="utf-8")
+            rows = [
+                "c_number,c_day,c_uli,c_timestamp",
+                *[f"train,d1,{('a' if i % 2 == 0 else 'b')},{1700000000+i*60}" for i in range(10)],
+                *[f"held,d2,{('a' if i % 2 == 0 else 'b')},{1700001000+i*60}" for i in range(10)],
+            ]
+            (split / "train.csv").write_text("\n".join([rows[0], *rows[1:11]]) + "\n", encoding="utf-8")
+            (split / "holdout.csv").write_text("\n".join([rows[0], *rows[11:]]) + "\n", encoding="utf-8")
+            data = OperatorData(
+                train_sequences=[[i % 2 for i in range(10)]],
+                train_times=[[float(i) for i in range(10)]], train_users=["train"],
+                train_start_minutes=[0.0], target_lengths={10: 1},
+                index_to_station={"0": "a", "1": "b"},
+                index_to_areacode={"0": "x", "1": "y"},
+                index_to_lat_lon={"0": (1.0, 2.0), "1": (3.0, 4.0)},
+            )
+            run = root / "run"
+            run.mkdir()
+            with patch.object(baseline_eval, "ROOT", root):
+                baseline_eval.evaluate_run("ertpp", "operator0", run,
+                    [([i % 2 for i in range(10)], [float(i) for i in range(10)])], data, "test")
+            release = json.loads((root / "CoST-Diff_exp/baseline_ertpp_operator0_release_test.json").read_text())
+            self.assertEqual(release["counts"]["generated_trajectories"], 1)
+            self.assertIn("black_box_distance_mia_probe", release)
+            self.assertTrue((run / "generated.json").is_file())
+            self.assertTrue((root / "CoST-Diff_exp/baseline_ertpp_operator0_spatial_near_duplicates_test.json").is_file())
+            self.assertTrue((root / "CoST-Diff_exp/baseline_ertpp_operator0_temporal_test.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
