@@ -133,7 +133,10 @@ done
 
 for model in $MODELS; do
     root="$(model_root "$model")"
-    RESULT_DIR="$root/privacy_results"
+    case "$model" in
+        signaling) RESULT_DIR="$ROOT/SignalingTraj_exp" ;;
+        cost) RESULT_DIR="$ROOT/CoST-Diff_exp" ;;
+    esac
     mkdir -p "$RESULT_DIR"
     for operator in $OPERATORS; do
         split_dir="$ROOT/privacy_eval/local/splits/$(split_model "$model")/$operator"
@@ -192,4 +195,4 @@ for model in $MODELS; do
     "$PYTHON_BIN" "$ROOT/privacy_eval/summarize_privacy_tables.py" --root "$ROOT" --model "$model"
 done
 
-echo "Training, generation, release checks, and summary tables finished. See each model's privacy_results directory."
+echo "Training, generation, release checks, and summary tables finished. Results and tables are in each experiment directory."
