@@ -201,7 +201,7 @@ def collect_reports(root: Path, family: str, result_dir: Path) -> dict:
 
 def build_table(root: Path, family: str) -> tuple[Path, Path, int]:
     config = FAMILIES[family]
-    result_dir = root / config["directory"] / "privacy_results"
+    result_dir = root / config["directory"]
     result_dir.mkdir(parents=True, exist_ok=True)
     reports = collect_reports(root, family, result_dir)
 
