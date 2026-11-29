@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Collect privacy-evaluation JSON reports into one table per trajectory generator.
-
-Baseline report filenames should begin with "baseline_<name>_operatorX_".
-Keep each report in the corresponding model's privacy_results directory; the
-legacy privacy_eval/local/reports directory is also imported automatically.
-"""
+"""Aggregate evaluation reports into per-model operator-by-metric tables."""
 
 from __future__ import annotations
 
@@ -17,8 +12,35 @@ from pathlib import Path
 
 OPERATORS = ("operator0", "operator1", "operator3")
 FAMILIES = {
-    "cost": ("CoST-Diff_exp/CoST-Diff", "CoST-Diff"),
-    "signaling": ("SignalingTraj_exp/SignalingTraj", "SignalingTraj"),
+    "cost": {
+        "directory": "CoST-Diff_exp",
+        "label": "CoST-Diff",
+        "metrics": (
+            "exact_repetition",
+            "black_box_mia",
+            "spatial_near_duplicates",
+            "temporal_exposure",
+            "condition_source_association",
+        ),
+    },
+    "signaling": {
+        "directory": "SignalingTraj_exp",
+        "label": "SignalingTraj",
+        "metrics": (
+            "exact_repetition",
+            "black_box_mia",
+            "spatial_near_duplicates",
+            "transition_exposure",
+        ),
+    },
+}
+METRIC_LABELS = {
+    "exact_repetition": "精确重复",
+    "black_box_mia": "黑盒 MIA",
+    "spatial_near_duplicates": "空间近重复",
+    "temporal_exposure": "时间暴露",
+    "condition_source_association": "条件来源关联",
+    "transition_exposure": "转移暴露",
 }
 
 
@@ -50,51 +72,16 @@ def operator_for(path: Path, report: dict) -> str | None:
     return match.group(1) if match else None
 
 
-def method_for(path: Path, report: dict) -> str | None:
-    if report.get("method"):
-        return str(report["method"])
+def method_for(path: Path, report: dict, family: str) -> str | None:
     match = re.search(r"_(operator[013])(?:_|$)", path.stem)
-    if not match:
-        return None
-    return path.stem[:match.start()]
-
-
-def belongs_to_family(path: Path, report: dict, family: str) -> bool:
-    if report.get("model") == family:
-        return True
-    return method_for(path, report) == family
-
-
-def collect_reports(root: Path, family: str, result_dir: Path) -> dict:
-    legacy_dir = root / "privacy_eval/local/reports"
-    if legacy_dir.is_dir():
-        for source in legacy_dir.glob("*.json"):
-            report = load_report(source)
-            if report is None or report_type(report) is None:
-                continue
-            if operator_for(source, report) not in OPERATORS:
-                continue
-            if not belongs_to_family(source, report, family):
-                continue
-            target = result_dir / source.name
-            if source.resolve() != target.resolve():
-                if not target.exists() or source.stat().st_mtime > target.stat().st_mtime:
-                    shutil.copy2(source, target)
-
-    selected = {}
-    for path in result_dir.glob("*.json"):
-        report = load_report(path)
-        if report is None:
-            continue
-        kind = report_type(report)
-        operator = operator_for(path, report)
-        method = method_for(path, report)
-        if kind is None or operator not in OPERATORS or not method:
-            continue
-        key = (method, operator, kind)
-        if key not in selected or path.stat().st_mtime > selected[key][0]:
-            selected[key] = (path.stat().st_mtime, report)
-    return {key: item[1] for key, item in selected.items()}
+    if match:
+        prefix = path.stem[:match.start()]
+        if prefix.startswith("baseline_"):
+            return prefix
+        if prefix in ("cost", "signaling"):
+            return prefix
+    model = report.get("model")
+    return model if model in ("cost", "signaling") else family
 
 
 def pct(value) -> str:
@@ -105,95 +92,177 @@ def num(value, digits: int = 4) -> str:
     return "N/A" if value is None else f"{float(value):.{digits}f}"
 
 
-def release_lines(report: dict, family: str) -> list[str]:
-    exact = report.get("exact_repetition", {})
-    mia = report.get("black_box_distance_mia_probe", {})
-    lines = [
-        "精确重复（发布结果）：训练集匹配率 "
-        + pct(exact.get("generated_record_rate_matching_training"))
-        + "；留出集匹配率 "
-        + pct(exact.get("generated_record_rate_matching_holdout")),
-        "黑盒成员推断（距离探针）：ROC-AUC "
-        + num(mia.get("roc_auc")),
-    ]
-    if family == "signaling":
-        exposure = report.get("transition_exposure", {})
-        lines.append(
-            "转移暴露：训练中未见转移率 "
-            + pct(exposure.get("unseen_training_transition_rate"))
-            + "；低频转移率（阈值≤"
-            + str(exposure.get("rare_transition_threshold", "—"))
-            + "） "
-            + pct(exposure.get("rare_training_transition_rate"))
-        )
-    return lines
+def metric_value(metric: str, method: str, operator: str, family: str, reports: dict) -> str:
+    if method == "Baseline（待评估）":
+        return "待评估"
 
-
-def spatial_lines(report: dict) -> list[str]:
-    threshold = num(report.get("near_duplicate_threshold"), 2)
-    lines = [f"空间近重复（转移 Jaccard 阈值 {threshold}）"]
-    for label, key in (("训练集", "nearest_training_route"), ("留出集", "nearest_holdout_route")):
-        values = report.get(key, {})
-        lines.append(
-            f"  {label}：均值 "
-            + num(values.get("mean_max_transition_jaccard"))
-            + "；阈值命中率 "
-            + pct(values.get("fraction_at_or_above_threshold"))
-        )
-    return lines
-
-
-def temporal_lines(report: dict) -> list[str]:
-    threshold = report.get("near_duplicate_threshold_minutes_per_interval", 5.0)
-    lines = [f"时间暴露（间隔误差阈值 {threshold} 分钟）"]
-    for label, key in (("训练集", "training_reference"), ("留出集", "holdout_reference")):
-        values = report.get(key, {})
-        lines.append(
-            f"  {label}：阈值内比例 "
-            + pct(values.get("within_tolerance_rate"))
-            + "；平均间隔误差 "
-            + num(values.get("mean_gap_mae_minutes"), 2)
-            + " 分钟"
-        )
-    return lines
-
-
-def condition_lines(report: dict) -> list[str]:
-    return [
-        "条件来源关联：完全匹配率 "
-        + pct(report.get("exact_source_sequence_match_rate"))
-        + "；严格 Top-1 "
-        + pct(report.get("source_strict_top1_rate_against_sampled_same_length_decoys"))
-        + "；含并列 Top-1 "
-        + pct(report.get("source_top1_or_tied_rate_against_sampled_same_length_decoys"))
-    ]
-
-
-def cell_for(method: str, operator: str, family: str, reports: dict) -> str:
-    lines = []
     release = reports.get((method, operator, "release"))
     spatial = reports.get((method, operator, "spatial"))
-    if family == "cost":
-        temporal = reports.get((method, operator, "temporal"))
-        condition = reports.get((method, operator, "condition"))
-        lines.extend(release_lines(release, family) if release else [
-            "精确重复与黑盒成员推断：待评估"
-        ])
-        lines.extend(spatial_lines(spatial) if spatial else ["空间近重复：待评估"])
-        lines.extend(temporal_lines(temporal) if temporal else ["时间暴露：待评估"])
-        lines.extend(condition_lines(condition) if condition else ["条件来源关联：待评估"])
-    else:
-        lines.extend(release_lines(release, family) if release else [
-            "精确重复、黑盒成员推断与转移暴露：待评估"
-        ])
-        lines.extend(spatial_lines(spatial) if spatial else ["空间近重复：待评估"])
-    return "<br>".join(lines)
+    temporal = reports.get((method, operator, "temporal"))
+    condition = reports.get((method, operator, "condition"))
+
+    if metric == "exact_repetition":
+        if not release:
+            return "待评估"
+        exact = release.get("exact_repetition", {})
+        return (
+            f"训练集匹配率 {pct(exact.get('generated_record_rate_matching_training'))}；"
+            f"留出集匹配率 {pct(exact.get('generated_record_rate_matching_holdout'))}"
+        )
+
+    if metric == "black_box_mia":
+        if not release:
+            return "待评估"
+        mia = release.get("black_box_distance_mia_probe", {})
+        return f"ROC-AUC {num(mia.get('roc_auc'))}"
+
+    if metric == "spatial_near_duplicates":
+        if not spatial:
+            return "待评估"
+        threshold = num(spatial.get("near_duplicate_threshold"), 2)
+        train = spatial.get("nearest_training_route", {})
+        holdout = spatial.get("nearest_holdout_route", {})
+        return (
+            f"阈值 {threshold}；训练集命中率 {pct(train.get('fraction_at_or_above_threshold'))}；"
+            f"留出集命中率 {pct(holdout.get('fraction_at_or_above_threshold'))}"
+        )
+
+    if metric == "temporal_exposure":
+        if not temporal:
+            return "待评估"
+        train = temporal.get("training_reference", {})
+        holdout = temporal.get("holdout_reference", {})
+        return (
+            f"训练集阈值内比例 {pct(train.get('within_tolerance_rate'))}；"
+            f"留出集阈值内比例 {pct(holdout.get('within_tolerance_rate'))}"
+        )
+
+    if metric == "condition_source_association":
+        if not condition:
+            return "待评估"
+        return (
+            f"严格 Top-1 {pct(condition.get('source_strict_top1_rate_against_sampled_same_length_decoys'))}；"
+            f"含并列 Top-1 {pct(condition.get('source_top1_or_tied_rate_against_sampled_same_length_decoys'))}"
+        )
+
+    if metric == "transition_exposure":
+        if not release:
+            return "待评估"
+        exposure = release.get("transition_exposure", {})
+        return (
+            f"训练中未见转移率 {pct(exposure.get('unseen_training_transition_rate'))}；"
+            f"低频转移率（≤{exposure.get('rare_transition_threshold', '—')}） "
+            f"{pct(exposure.get('rare_training_transition_rate'))}"
+        )
+
+    return "N/A"
 
 
-def display_method(method: str, family: str) -> str:
-    if method == family:
-        return FAMILIES[family][1]
-    return method.replace("_", " ")
+def report_matches_family(report: dict, method: str, family: str) -> bool:
+    if report.get("model") == family:
+        return True
+    return method == family or method.startswith("baseline_")
+
+
+def collect_reports(root: Path, family: str, result_dir: Path) -> dict:
+    candidates = [
+        root / "privacy_eval/local/reports",
+        result_dir,
+        root / FAMILIES[family]["directory"] / (
+            "CoST-Diff/privacy_results" if family == "cost" else "SignalingTraj/privacy_results"
+        ),
+    ]
+    selected: dict[tuple[str, str, str], tuple[float, dict]] = {}
+
+    for candidate_dir in candidates:
+        if not candidate_dir.is_dir():
+            continue
+        for path in candidate_dir.glob("*.json"):
+            report = load_report(path)
+            if report is None:
+                continue
+            kind = report_type(report)
+            operator = operator_for(path, report)
+            method = method_for(path, report, family)
+            if kind is None or operator not in OPERATORS or not method:
+                continue
+            if not report_matches_family(report, method, family):
+                continue
+            key = (method, operator, kind)
+            modified = path.stat().st_mtime
+            if key not in selected or modified > selected[key][0]:
+                selected[key] = (modified, report)
+                target = result_dir / path.name
+                if path.resolve() != target.resolve():
+                    shutil.copy2(path, target)
+
+    return {key: item[1] for key, item in selected.items()}
+
+
+def build_table(root: Path, family: str) -> tuple[Path, Path, int]:
+    config = FAMILIES[family]
+    result_dir = root / config["directory"] / "privacy_results"
+    result_dir.mkdir(parents=True, exist_ok=True)
+    reports = collect_reports(root, family, result_dir)
+
+    methods = sorted(
+        {method for method, _, _ in reports},
+        key=lambda value: (value != family, value),
+    )
+    if family not in methods:
+        methods.insert(0, family)
+    if not any(method.startswith("baseline_") for method in methods):
+        methods.append("Baseline（待评估）")
+
+    metrics = config["metrics"]
+    output_rows = []
+    for method in methods:
+        row = [config["label"] if method == family else (
+            "Baseline（待评估）" if method == "Baseline（待评估）" else method.removeprefix("baseline_").replace("_", " ")
+        )]
+        for operator in OPERATORS:
+            for metric in metrics:
+                row.append(metric_value(metric, method, operator, family, reports))
+        output_rows.append(row)
+
+    # CSV uses two header rows to preserve the operator > metric hierarchy.
+    first_header = ["模型/方法"]
+    second_header = [""]
+    for operator in OPERATORS:
+        first_header.extend([operator] + [""] * (len(metrics) - 1))
+        second_header.extend(METRIC_LABELS[metric] for metric in metrics)
+
+    table_name = f'{config["label"]}_privacy_table'
+    csv_path = result_dir / f"{table_name}.csv"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(first_header)
+        writer.writerow(second_header)
+        writer.writerows(output_rows)
+
+    # HTML gives Markdown viewers real grouped headers with colspan.
+    html = [
+        f'# {config["label"]} 隐私风险评估汇总',
+        "",
+        "列按“运营商—评估指标”两层组织；“待评估”表示尚无对应报告。指标是经验性风险检查，不构成形式化隐私保证。",
+        "",
+        "<table>",
+        "<thead>",
+        "<tr><th rowspan=\"2\">模型/方法</th>",
+    ]
+    for operator in OPERATORS:
+        html.append(f'<th colspan="{len(metrics)}">{operator}</th>')
+    html.extend(["</tr>", "<tr>"])
+    for _operator in OPERATORS:
+        html.extend(f"<th>{METRIC_LABELS[metric]}</th>" for metric in metrics)
+    html.extend(["</tr>", "</thead>", "<tbody>"])
+    for row in output_rows:
+        html.append("<tr>" + "".join(f"<td>{value}</td>" for value in row) + "</tr>")
+    html.extend(["</tbody>", "</table>", ""])
+    md_path = result_dir / f"{table_name}.md"
+    md_path.write_text("\n".join(html), encoding="utf-8")
+
+    return md_path, csv_path, len(reports)
 
 
 def main() -> int:
@@ -203,49 +272,10 @@ def main() -> int:
     args = parser.parse_args()
 
     root = args.root.resolve()
-    relative_root, display_name = FAMILIES[args.model]
-    result_dir = root / relative_root / "privacy_results"
-    result_dir.mkdir(parents=True, exist_ok=True)
-    reports = collect_reports(root, args.model, result_dir)
-
-    methods = sorted({method for method, _, _ in reports}, key=lambda value: (value != args.model, value))
-    if not methods:
-        methods = [args.model]
-    if not any(method.lower().startswith("baseline") for method in methods):
-        methods.append("Baseline（待评估）")
-
-    headers = ["模型/方法", *OPERATORS]
-    rows = []
-    for method in methods:
-        cells = []
-        for operator in OPERATORS:
-            if method == "Baseline（待评估）":
-                cells.append("待评估")
-            else:
-                cells.append(cell_for(method, operator, args.model, reports))
-        rows.append([display_method(method, args.model), *cells])
-
-    markdown = [
-        f"# {display_name} 隐私风险评估汇总",
-        "",
-        "每个 operator 列汇总该数据划分下已实现的评估指标；“待评估”表示尚无对应报告。"
-        "指标为经验性风险检查，不构成形式化隐私保证。",
-        "",
-        "| " + " | ".join(headers) + " |",
-        "| " + " | ".join("---" for _ in headers) + " |",
-    ]
-    markdown.extend("| " + " | ".join(row) + " |" for row in rows)
-
-    table_name = f"{display_name}_privacy_table"
-    (result_dir / f"{table_name}.md").write_text("\n".join(markdown) + "\n", encoding="utf-8")
-    with (result_dir / f"{table_name}.csv").open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(headers)
-        writer.writerows([[row[0], *[cell.replace("<br>", "\n") for cell in row[1:]]] for row in rows])
-
-    print(f"Markdown table: {result_dir / (table_name + '.md')}")
-    print(f"CSV table: {result_dir / (table_name + '.csv')}")
-    print(f"Reports indexed: {len(reports)}")
+    md_path, csv_path, count = build_table(root, args.model)
+    print(f"Markdown table: {md_path}")
+    print(f"CSV table: {csv_path}")
+    print(f"Reports indexed: {count}")
     return 0
 
 
