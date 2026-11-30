@@ -855,20 +855,21 @@ class VAE(nn.Module):
                 pos = bat['tim'].clone().detach().double().to(self.device)
                 inseq = {'usr': usr, 'loc': loc, 'tim': tim, 'pos': pos, 'lengths': bat['lengths']}
 
-                # Output
-                mean, std, lout, tout = self.forward(inseq)
+                # Keep the forward pass inside anomaly detection so autograd
+                # can identify which operation created a non-finite gradient.
+                with torch.autograd.detect_anomaly(check_nan=True):
+                    mean, std, lout, tout = self.forward(inseq)
 
-                # Loss
-                beta, step = cyclical_KL_annealing(step, self.cycle, M=self.max_beta)
-                if self.tim_only:
-                    beta, weight = 0, 0
-                if self.loc_only:
-                    beta, weight = 0, 1
+                    beta, step = cyclical_KL_annealing(step, self.cycle, M=self.max_beta)
+                    if self.tim_only:
+                        beta, weight = 0, 0
+                    if self.loc_only:
+                        beta, weight = 0, 1
 
-                KL, LL_L, LL_T, LOSS, LL_L0, LL_T0 = self.loss(mean, std, lout, tout, inseq, weight=weight, beta=beta)
-
-                # Backward
-                LOSS.backward()
+                    KL, LL_L, LL_T, LOSS, LL_L0, LL_T0 = self.loss(
+                        mean, std, lout, tout, inseq, weight=weight, beta=beta
+                    )
+                    LOSS.backward()
                 optimizer.step()
 
                 # Loss record
