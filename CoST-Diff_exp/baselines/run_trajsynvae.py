@@ -33,7 +33,7 @@ class CoSTTrainDataset(Dataset):
             data.train_sequences, data.train_times, data.train_users, data.train_start_minutes
         ):
             uid = uid_to_index[user]
-            gaps = np.diff(elapsed, prepend=0).astype(np.float32)
+            gaps = np.diff(elapsed, append=elapsed[-1]).astype(np.float32)
             positions = (start + np.asarray(elapsed, dtype=np.float32)).astype(np.float32)
             item = {
                 "loc": np.asarray(locations, dtype=np.int64),

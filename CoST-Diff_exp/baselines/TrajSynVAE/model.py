@@ -550,9 +550,22 @@ class VAE(nn.Module):
             
 
             
-        # 时间项
-        LL_T  = -( (tout - torch.exp(tout) * inseq['tim']) * mask ).mean() / percentage
-        LL_T0 = -( (torch.log1p(-torch.exp(-torch.exp(tout))) - torch.exp(tout) * inseq['tim']) * mask ).mean() / percentage
+        # The time decoder predicts the wait from each event to the next one.
+        # Ignore zero gaps and the final right-censored event in each sequence.
+        time_mask = mask.clone()
+        for row, length in enumerate(inseq['lengths']):
+            time_mask[row, int(length) - 1] = 0
+        time_mask = time_mask * (inseq['tim'] > 0).to(time_mask.dtype)
+        time_percentage = time_mask.sum() / (time_mask.shape[0] * time_mask.shape[1])
+        if time_percentage <= 0:
+            raise RuntimeError("No positive uncensored sojourn times in batch")
+
+        safe_tout = torch.where(time_mask.bool(), tout, torch.zeros_like(tout))
+        safe_tim = torch.where(time_mask.bool(), inseq['tim'], torch.zeros_like(inseq['tim']))
+        rate = torch.exp(safe_tout)
+        LL_T = -((safe_tout - rate * safe_tim) * time_mask).mean() / time_percentage
+        log_event_probability = torch.log(-torch.expm1(-rate))
+        LL_T0 = -((log_event_probability - rate * safe_tim) * time_mask).mean() / time_percentage
     
         # —— 位置项：按 lout 尾维决定 target 是否 +1
         if lout.size(-1) == self.loc_size + 1:
