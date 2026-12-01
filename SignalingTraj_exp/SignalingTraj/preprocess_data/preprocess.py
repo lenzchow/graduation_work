@@ -1,4 +1,5 @@
 from collections import Counter
+import hashlib
 import pandas as pd
 import copy
 import networkx as nx
@@ -392,7 +393,7 @@ def main():
     split_root = repo_root / "privacy_eval" / "local" / "splits" / "SignalingTraj_exp" / "SignalingTraj"
 
     embed_size = 64
-    min_length, max_length = 50, 200
+    min_length, max_length = 50, 80
     prepared = 0
 
     for operator in ("0", "1", "3"):
@@ -451,7 +452,7 @@ def main():
                 "check the split station coverage and preprocessing filters"
             )
         np.save(gen_dir / "length_distri_holdout.npy", holdout_distribution)
-        np.save(gen_dir / "length_distri.npy", holdout_distribution)
+        # Keep model sampling quotas derived only from training trajectories.
 
         print(
             f"{tag}: train trajectories={len(df_traj):,}, "
@@ -459,6 +460,31 @@ def main():
             f"{total_holdout_tracks:,}, stations={len(df_bs):,}"
         )
         road_embed(df_traj, df_bs, embed_size, tag)
+        provenance_paths = {
+            "training_split": train_path,
+            "training_station_table": station_path,
+            "graph": data_root / "graph/graph_A.csv",
+            "embedding": data_root / "graph/road_embed_vgae.txt",
+        }
+        provenance = {
+            "source_policy": "graph and embedding generated from the user-day training split and training station table",
+            "training_split_sha256": hashlib.sha256(train_path.read_bytes()).hexdigest(),
+            "training_station_table_sha256": hashlib.sha256(station_path.read_bytes()).hexdigest(),
+            "sha256": {
+                name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for name, path in provenance_paths.items()
+            },
+        }
+        (data_root / "graph/provenance_manifest.json").write_text(
+            json.dumps(provenance, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        (gen_dir / "preprocess_manifest.json").write_text(
+            json.dumps({
+                "training_split_sha256": provenance["training_split_sha256"],
+                "training_station_table_sha256": provenance["training_station_table_sha256"],
+                "length_distribution_source": "training trajectories",
+            }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         prepared += 1
 
     if prepared == 0:

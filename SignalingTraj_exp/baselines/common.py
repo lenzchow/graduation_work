@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 MIN_LENGTH = 50
-MAX_LENGTH = 200
+MAX_LENGTH = 80
 
 
 @dataclass
@@ -107,7 +107,7 @@ def _read_groups(path: Path, station_to_index: dict[str, int], indexed: bool):
 
 
 def load_signaling_operator(root: Path, operator: str) -> SignalingData:
-    """Read the SignalingTraj split; holdout records supply length counts only."""
+    """Read the SignalingTraj split; training records supply generation length quotas."""
     split_dir = root / "privacy_eval/local/splits/SignalingTraj_exp/SignalingTraj" / operator
     expected = (split_dir / "train.csv", split_dir / "holdout.csv",
                 split_dir / "base_station_train.csv")
@@ -119,7 +119,7 @@ def load_signaling_operator(root: Path, operator: str) -> SignalingData:
     station_to_index = {station: index for index, station in enumerate(station_ids)}
     train = _read_groups(expected[0], station_to_index, indexed=True)
     holdout = _read_groups(expected[1], station_to_index, indexed=False)
-    target_lengths = dict(Counter(len(sequence) for sequence, _, _ in holdout))
+    target_lengths = dict(Counter(len(sequence) for sequence, _, _ in train))
     if not train:
         raise ValueError(f"No eligible SignalingTraj training trajectories (length {MIN_LENGTH}–{MAX_LENGTH}) in {expected[0]}")
     if not target_lengths:
@@ -153,7 +153,7 @@ def resample_trajectory(
 
 
 def match_length_quotas(candidates, target_lengths: dict[int, int], rng: np.random.Generator):
-    """Resample candidates to exactly fill the holdout length histogram."""
+    """Resample candidates to exactly fill the training-derived length histogram."""
     candidates = [(list(stations), list(hours)) for stations, hours in candidates
                   if len(stations) and len(stations) == len(hours)]
     if not candidates:

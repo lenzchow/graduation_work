@@ -66,8 +66,8 @@ def main() -> None:
     (run_dir / "training.json").write_text(json.dumps({
         "baseline": "ertpp", "operator": args.operator, "epochs": args.epochs,
         "seed": args.seed, "device": str(device), "train_trajectories": len(data.train_sequences),
-        "holdout_length_targets": sum(data.target_lengths.values()), "history": history,
-        "holdout_used_for": "target trajectory-length histogram only",
+        "training_length_targets": sum(data.target_lengths.values()), "history": history,
+        "length_quota_source": "training trajectory-length histogram",
     }, indent=2) + "\n", encoding="utf-8")
 
     start_counts = Counter(sequence[0] for sequence in data.train_sequences)

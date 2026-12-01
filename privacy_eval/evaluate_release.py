@@ -20,7 +20,7 @@ MODEL_LAYOUT = {
         "root": Path("SignalingTraj_exp/SignalingTraj"),
         "split": "SignalingTraj_exp/SignalingTraj",
         "min_length": 50,
-        "max_length": 200,
+        "max_length": 80,
         "generated_columns": 4,
     },
     "cost": {

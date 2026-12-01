@@ -111,7 +111,9 @@ def main() -> int:
     station_map_path = data / "extra_file/uli_index_dict.json"
     graph_path = data / "graph/graph_A.csv"
     embedding_path = args.embedding or data / "graph/road_embed_vgae.txt"
-    for path in (split, station_map_path, graph_path, embedding_path):
+    station_path = split.parent / "base_station_train.csv"
+    manifest_path = data / "graph/provenance_manifest.json"
+    for path in (split, station_map_path, graph_path, embedding_path, station_path):
         if not path.is_file():
             raise FileNotFoundError(path)
 
@@ -120,6 +122,19 @@ def main() -> int:
     stored_edges, shape = graph_edges(graph_path, len(station_to_index))
     non_train_edges = sorted(edge for edge in stored_edges if edge[0] != edge[1] and edge not in train_edges)
     emb_nodes, emb_dim, emb_rows = embedding_shape(embedding_path)
+    manifest_valid = False
+    manifest_detail = "missing provenance manifest"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected = {
+            "training_split": split,
+            "training_station_table": station_path,
+            "graph": graph_path,
+            "embedding": embedding_path,
+        }
+        stored = manifest.get("sha256", {})
+        manifest_valid = all(stored.get(name) == sha256(path) for name, path in expected.items())
+        manifest_detail = "all recorded hashes match" if manifest_valid else "one or more recorded hashes do not match"
 
     report = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -140,17 +155,24 @@ def main() -> int:
         "embedding_dimension": emb_dim,
         "embedding_rows": emb_rows,
         "embedding_shape_matches_station_map": emb_nodes == len(station_to_index) and emb_rows == emb_nodes,
-        "embedding_training_provenance_confirmed": False,
+        "embedding_training_provenance_confirmed": manifest_valid,
+        "passed": (
+            not non_train_edges
+            and emb_nodes == len(station_to_index)
+            and emb_rows == emb_nodes
+            and manifest_valid
+        ),
+        "provenance_manifest": str(manifest_path),
+        "provenance_manifest_validation": manifest_detail,
         "provenance_note": (
-            "The saved files have no signed/source manifest. This audit checks graph edges against the "
-            "training split and embedding dimensions, but cannot prove from legacy files alone that the "
-            "embedding was fit only on training transitions."
+            "The manifest is a local provenance record, not a cryptographic attestation. It records hashes "
+            "of the training inputs and derived graph/embedding so later artifact changes are detectable."
         ),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if report["passed"] else 1
 
 
 if __name__ == "__main__":

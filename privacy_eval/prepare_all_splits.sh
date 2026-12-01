@@ -38,6 +38,17 @@ raise SystemExit(1)
 PY
 }
 
+split_range_matches() {
+    "$PYTHON_BIN" - "$1" "$2" "$3" <<'PY' >/dev/null 2>&1
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    manifest = json.load(stream)
+raise SystemExit(0 if manifest.get("min_length") == int(sys.argv[2])
+                 and manifest.get("max_length") == int(sys.argv[3]) else 1)
+PY
+}
+
 run_audit() {
     local output="$1"
     "$PYTHON_BIN" "$AUDITOR" \
@@ -67,10 +78,11 @@ prepare_model() {
                     echo "Existing split audit failed; regenerating $model/operator$operator."
                 fi
             fi
-            if audit_is_passed "$audit"; then
+            if audit_is_passed "$audit" && split_range_matches "$output/split_manifest.json" "$min_length" "$max_length"; then
                 echo "Reusing valid split: $model/operator$operator"
                 continue
             fi
+            echo "Existing split is invalid or has a different length range; regenerating $model/operator$operator."
         fi
 
         echo "Creating split: $model/operator$operator"
@@ -100,7 +112,7 @@ prepare_model() {
     done
 }
 
-prepare_model "SignalingTraj_exp/SignalingTraj" 50 200 signaling
+prepare_model "SignalingTraj_exp/SignalingTraj" 50 80 signaling
 prepare_model "CoST-Diff_exp/CoST-Diff" 10 60 cost
 
 echo "All six splits are present and audited."

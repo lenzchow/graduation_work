@@ -86,7 +86,7 @@ def main() -> None:
         "baseline": "mirage", "operator": args.operator,
         "area_code_to_mark_id": category_ids,
         "train_trajectories": len(sequences),
-        "holdout_used_for": "target trajectory-length histogram only",
+        "length_quota_source": "training trajectory-length histogram",
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     dataset = SequenceDataset(sequences, num_marks=len(categories) + 1)
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=True, collate_fn=Batch.from_list)
@@ -152,7 +152,7 @@ def main() -> None:
         "baseline": "mirage", "operator": args.operator, "epochs": args.epochs,
         "vae_epochs": args.vae_epochs, "seed": args.seed, "device": str(device),
         "train_trajectories": len(dataset),
-        "holdout_length_targets": sum(data.target_lengths.values()), "history": history,
+        "training_length_targets": sum(data.target_lengths.values()), "history": history,
     }, indent=2) + "\n", encoding="utf-8")
 
     generated = []

@@ -221,11 +221,11 @@ def main() -> int:
             "train_trajectories": len(data.train_sequences),
             "generated_trajectories": len(generated),
             "target_length_counts": data.target_lengths,
-            "holdout_used_for": "target trajectory-length histogram only",
+            "length_quota_source": "training trajectory-length histogram",
             "user_ids_used_for_generation": False,
             "split_dir": str(data.split_dir),
             "model": "attention location generator and convolutional discriminator",
-            "length_adaptation": "nearest-neighbor resampling to exact holdout length histogram",
+            "length_adaptation": "nearest-neighbor resampling to exact training-derived length histogram",
         }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )

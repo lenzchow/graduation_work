@@ -8,7 +8,7 @@
 - Bypassed the old full-data `handled_data` cache in the new main preprocessing path.
 - Fixed the embedding transition list so it counts only within-trajectory transitions; it no longer invents an edge between consecutive rows in the dataframe.
 - Preserved station IDs as strings when reading CSV files.
-- The preprocessor reads holdout rows only to count eligible lengths after applying the training station vocabulary. It stores train and holdout histograms separately and sets the active generation histogram to the holdout counts, matching generated sample counts and lengths to the evaluation set.
+- The preprocessor reads holdout rows only for evaluation-side reference statistics. It stores train and holdout histograms separately; the active generation histogram remains training-derived so sample count and length do not expose holdout statistics.
 - Added a batch preparation script and a user-day overlap audit.
 - Generation now uses exact integer counts from the active length histogram and skips empty length bins.
 
@@ -33,13 +33,13 @@ Repeat the train and generation commands for `operator1` and `operator3`.
 
 ## Data boundary
 
-Training sequences, station vocabularies, transition graphs, and embeddings use training data only. Holdout sequences, identifiers, and transitions are not used to build those model artifacts. Holdout is read only to calculate the aggregate generation length schedule; it does not supply generated locations or conditions. `membership_map.csv` contains identifiers; keep it on the private server and never commit it.
+Training sequences, station vocabularies, transition graphs, embeddings, generation counts, and length quotas use training data only. Holdout sequences and transitions are reserved for evaluation. `membership_map.csv` contains identifiers; keep it on the private server and never commit it.
 
-CoST-Diff uses lengths 10–60 and its existing bounding box. The active `length_distri.npy` matches the filtered holdout length histogram; `length_distri_train.npy` remains available for comparison. Never reuse full-data `data/` or `handled_data/` artifacts.
+CoST-Diff uses lengths 10–60 and its existing bounding box. The active `length_distri.npy` matches the filtered training length histogram; `length_distri_holdout.npy` is retained only for evaluation. Never reuse full-data `data/` or `handled_data/` artifacts.
 
 ## Verification limits
 
-The repository was updated and reviewed through GitHub. This session could not start a local terminal and did not access the school server, so splitting, preprocessing, GPU training, and model generation have not been executed here. Run the commands above on the server and inspect each `split_audit.json` before training.
+Local unit and syntax checks cover the updated adapters and evaluator, but this session did not access the school server or run GPU preprocessing, training, and generation. Run the pipeline on the server and inspect each `split_audit.json` before training.
 
 
 ## Release-format and first-stage privacy checks
@@ -54,5 +54,6 @@ The repository was updated and reviewed through GitHub. This session could not s
 - `privacy_eval/evaluate_condition_source.py` compares generated station sequences with their sampled condition-source sequences and same-length decoys.
 - `privacy_eval/evaluate_release.py` checks spatial exact repetition and rare transitions, and reports an exploratory black-box membership signal using train-versus-holdout candidates. The spatial and temporal near-duplicate screens are separate scripts.
 - `privacy_eval/evaluate_spatial_near_duplicates.py` and `privacy_eval/evaluate_temporal_exposure.py` screen generated releases for spatial and elapsed-time similarity. These are exposure screens, not standalone privacy guarantees.
+- `privacy_eval/evaluate_joint_spatiotemporal.py` requires both transition-set similarity and inter-event time similarity to meet their thresholds for a joint near-match; the integrated runner records this report.
 - White-box MIA is not implemented. The current model training interface returns batch-aggregated losses rather than validated per-trajectory membership scores; do not substitute a batch mean.
 - The integrated runner is `privacy_eval/run_train_generate_evaluate.sh`. It does not rerun the split or preprocessing. CoST-Diff can be selected independently with `MODELS="cost"`; runtime execution still needs to be performed on the server.

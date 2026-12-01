@@ -142,10 +142,10 @@ def main() -> None:
         "baseline": "trajsynvae", "operator": args.operator, "epochs": args.epochs,
         "seed": args.seed, "device": str(param.device),
         "train_trajectories": len(trainset),
-        "holdout_length_targets": sum(data.target_lengths.values()),
+        "training_length_targets": sum(data.target_lengths.values()),
         "last_epoch_loss": float(np.mean(loss_record[max(loss_record)]["LOSS"])),
         "validation": "train-set diagnostic only; holdout is excluded from training",
-        "holdout_used_for": "target trajectory-length histogram only",
+        "length_quota_source": "training trajectory-length histogram",
     }, indent=2) + "\n", encoding="utf-8")
 
     initial_counts = np.bincount((np.asarray(data.train_start_minutes) // 10).astype(int), minlength=144)

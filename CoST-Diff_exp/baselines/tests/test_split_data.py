@@ -45,10 +45,10 @@ class SplitDataTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_train_sequences_and_holdout_length_targets_are_separate(self):
+    def test_generation_lengths_come_from_training_not_holdout(self):
         data = load_operator_data(self.root, "operator0", min_length=2, max_length=4)
         self.assertEqual(data.train_sequences, [[0, 1, 0], [1, 2]])
-        self.assertEqual(data.target_lengths, {4: 1})
+        self.assertEqual(data.target_lengths, {2: 1, 3: 1})
         self.assertEqual(data.train_users, ["train-user", "train-user"])
         self.assertEqual(len(data.train_start_minutes), 2)
         self.assertEqual(data.vocabulary_size, 3)
@@ -80,7 +80,7 @@ class SplitDataTests(unittest.TestCase):
             self.assertEqual(adapted["gaps_offsets"].tolist(), [0, 2, 3])
             self.assertEqual(adapted["stations"].tolist(), [0, 1, 2, 2, 0])
 
-    def test_generation_must_match_holdout_length_histogram(self):
+    def test_generation_must_match_training_derived_length_histogram(self):
         generated = [([0, 1], [0.0, 1.0]), ([1, 2, 0], [0.0, 1.0, 2.0])]
         validate_target_lengths(generated, {2: 1, 3: 1})
         with self.assertRaises(RuntimeError):

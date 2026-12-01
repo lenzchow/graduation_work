@@ -20,6 +20,7 @@ FAMILIES = {
             "black_box_mia",
             "spatial_near_duplicates",
             "temporal_exposure",
+            "joint_spatiotemporal",
             "condition_source_association",
         ),
     },
@@ -40,6 +41,7 @@ METRIC_LABELS = {
     "black_box_mia": "黑盒 MIA",
     "spatial_near_duplicates": "空间近重复",
     "temporal_exposure": "时间暴露",
+    "joint_spatiotemporal": "联合时空近重复",
     "condition_source_association": "条件来源关联",
     "transition_exposure": "转移暴露",
 }
@@ -54,6 +56,8 @@ def load_report(path: Path) -> dict | None:
 
 
 def report_type(report: dict) -> str | None:
+    if "joint_near_match_rate" in report.get("training_reference", {}):
+        return "joint"
     if "exact_source_sequence_match_rate" in report:
         return "condition"
     if "nearest_training_route" in report and "nearest_holdout_route" in report:
@@ -100,6 +104,7 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
     release = reports.get((method, operator, "release"))
     spatial = reports.get((method, operator, "spatial"))
     temporal = reports.get((method, operator, "temporal"))
+    joint = reports.get((method, operator, "joint"))
     condition = reports.get((method, operator, "condition"))
 
     if metric == "exact_repetition":
@@ -129,6 +134,8 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
         )
 
     if metric == "temporal_exposure":
+        if family == "signaling" and method == "signaling":
+            return "不适用（SignalingTraj生成结果不含时间）"
         if not temporal:
             return "待评估"
         train = temporal.get("training_reference", {})
@@ -138,12 +145,24 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
             f"留出集阈值内比例 {pct(holdout.get('within_tolerance_rate'))}"
         )
 
+    if metric == "joint_spatiotemporal":
+        if not joint:
+            return "待评估"
+        train = joint.get("training_reference", {})
+        holdout = joint.get("holdout_reference", {})
+        return (
+            f"阈值 J≥{num(joint.get('spatial_threshold'), 2)}、时间 MAE≤{num(joint.get('temporal_tolerance_minutes'), 1)}分钟；"
+            f"训练集联合命中率 {pct(train.get('joint_near_match_rate'))}；"
+            f"留出集联合命中率 {pct(holdout.get('joint_near_match_rate'))}"
+        )
+
     if metric == "condition_source_association":
         if method.startswith("baseline_"):
             return "不适用（baseline 无条件来源输入）"
         if not condition:
             return "待评估"
         return (
+            f"映射覆盖率 {pct(condition.get('condition_mapping_coverage'))}；"
             f"严格 Top-1 {pct(condition.get('source_strict_top1_rate_against_sampled_same_length_decoys'))}；"
             f"含并列 Top-1 {pct(condition.get('source_top1_or_tied_rate_against_sampled_same_length_decoys'))}"
         )

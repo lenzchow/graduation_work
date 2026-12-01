@@ -50,6 +50,7 @@ raw csv
 # ==================================================
 
 import os
+import hashlib
 import json
 import copy
 import pickle
@@ -611,7 +612,7 @@ def main():
                 "within the configured length range and training station vocabulary"
             )
         np.save(gen_dir / "length_distri_holdout.npy", holdout_distribution)
-        np.save(gen_dir / "length_distri.npy", holdout_distribution)
+        # Keep model sampling quotas derived only from training trajectories.
 
         print(
             f"{tag}: train trajectories={len(df_t):,}, "
@@ -619,6 +620,14 @@ def main():
             f"{total_holdout_tracks:,}, stations={len(df_b):,}"
         )
         road_embed(df_t, df_b, embed_size, tag)
+        provenance = {
+            "training_split_sha256": hashlib.sha256(train_path.read_bytes()).hexdigest(),
+            "training_station_table_sha256": hashlib.sha256(station_path.read_bytes()).hexdigest(),
+            "length_distribution_source": "training trajectories",
+        }
+        (gen_dir / "preprocess_manifest.json").write_text(
+            json.dumps(provenance, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         prepared += 1
 
     if prepared == 0:

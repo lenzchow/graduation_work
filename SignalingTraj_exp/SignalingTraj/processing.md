@@ -7,7 +7,7 @@
 - Changed preprocessing to build station indexes, transition graphs, embeddings, sequence files, and training length counts from training rows only.
 - Fixed the embedding transition list so it counts only within-trajectory transitions; it no longer invents an edge between consecutive rows in the dataframe.
 - Corrected the generated length histogram bounds and preserved station IDs as strings.
-- The preprocessor reads holdout rows only to count eligible lengths after applying the training station vocabulary. It stores train and holdout histograms separately and sets the active generation histogram to the holdout counts, matching generated sample counts and lengths to the evaluation set.
+- The preprocessor reads holdout rows only for evaluation-side reference statistics. It stores train and holdout histograms separately; the active generation histogram remains training-derived so sample count and length do not expose holdout statistics.
 - Added a batch preparation script and a user-day overlap audit.
 
 ## Server workflow
@@ -31,9 +31,9 @@ Repeat the train and generation commands for `operator1` and `operator3`.
 
 ## Data boundary
 
-Training sequences, station vocabularies, transition graphs, and embeddings use training data only. Holdout sequences, identifiers, and transitions are not used to build those model artifacts. Holdout is read only to calculate the aggregate generation length schedule; it does not supply generated locations or conditions. `membership_map.csv` contains identifiers; keep it on the private server and never commit it.
+Training sequences, station vocabularies, transition graphs, embeddings, generation counts, and length quotas use training data only. Holdout sequences and transitions are reserved for evaluation. `membership_map.csv` contains identifiers; keep it on the private server and never commit it.
 
-SignalingTraj applies its existing station-frequency filter after splitting, so the effective holdout length histogram is recalculated against the training station vocabulary and the same preprocessing length range. The training histogram is retained as `length_distri_train.npy`; the active `length_distri.npy` matches the effective holdout histogram. Generation uses integer counts directly and skips zero-count lengths.
+SignalingTraj applies its station-frequency filter after splitting, so both train and holdout length histograms are calculated against the training station vocabulary and the same preprocessing length range (50–80). The holdout histogram is retained for evaluation; the active `length_distri.npy` uses training counts. Generation uses integer counts directly and skips zero-count lengths.
 
 ## Verification limits
 
@@ -48,7 +48,7 @@ Local syntax checks and spatial-only contract checks pass. No server GPU trainin
 
 ## Risk-evaluation implementation status
 
-- `privacy_eval/audit_signaling_graph.py` compares saved graph edges with transitions in `train.csv`, checks graph/embedding dimensions, and records artifact hashes. Because the pre-existing graph and embedding files do not contain a preprocessing provenance manifest, the report cannot prove when or from which rows an old embedding was fitted.
+- `privacy_eval/audit_signaling_graph.py` compares saved graph edges with transitions in `train.csv`, checks graph/embedding dimensions, and validates a preprocessing manifest that records hashes of the training inputs and derived artifacts. Legacy artifacts without this manifest remain unverified.
 - `privacy_eval/evaluate_release.py` checks spatial exact repetition and rare transitions, and reports an exploratory black-box membership signal using train-versus-holdout candidates.
 - `privacy_eval/evaluate_spatial_near_duplicates.py` screens SignalingTraj outputs for spatial near-duplicates. Temporal exposure evaluation applies to CoST-Diff, which generates time information.
 - White-box MIA is not implemented. The current training code does not expose a validated per-trajectory score. Do not interpret the black-box similarity score as a white-box result.

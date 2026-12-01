@@ -1,6 +1,6 @@
 # CoST-Diff Baselines on the Existing Split
 
-These runners generate or train TrajSynVAE, ERTPP, and MIRAGE from the existing CoST-Diff `train.csv`. They do not create or reshuffle splits. The matching `holdout.csv` is used only to count eligible user-day trajectories by length; those counts set the number and length of generated trajectories. The custom evaluator then compares generated trajectories with both train and holdout.
+These runners generate or train TrajSynVAE, ERTPP, and MIRAGE from the existing CoST-Diff `train.csv`. They do not create or reshuffle splits. Training trajectories set the number and length distribution of generated trajectories. The holdout split is reserved for evaluation, and the custom evaluator compares generated trajectories with both train and holdout.
 
 ## Source split and columns
 
@@ -23,7 +23,7 @@ Each run saves a compressed, model-specific `adapted_train.npz` beside its check
 | TrajSynVAE | Station IDs, time-of-day minutes, sojourn/gap minutes, and an internal train-user index per event. The original `main.py` split/preprocess path is bypassed. |
 | MIRAGE | Station IDs shifted by one for padding, area-code mark IDs, GPS, hour-of-day, revisit flags, and `L+1` day-normalized intervals including the end-of-day survival interval. |
 
-All models learn from `train.csv` only. No holdout rows or identities are passed to a model. The holdout length histogram controls generation count; this is explicitly recorded in each run's `training.json` or `adaptation.json`.
+All models learn from `train.csv` only. No holdout rows or identities are passed to a model. The training length histogram controls generation count and is recorded in each run's `training.json` or `adaptation.json`.
 
 ## Run the three CoST-Diff baselines
 

@@ -57,6 +57,21 @@ ensure_preprocessed() {
                 missing=1
             fi
         done
+        local split_dir="$ROOT/privacy_eval/local/splits/$(split_model "$model")/$operator"
+        if ! "$PYTHON_BIN" - "$split_dir/train.csv" "$data/gen_all/preprocess_manifest.json" <<'PY' >/dev/null 2>&1
+import hashlib
+import json
+import pathlib
+import sys
+source = pathlib.Path(sys.argv[1])
+manifest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+digest = hashlib.sha256(source.read_bytes()).hexdigest()
+raise SystemExit(0 if manifest.get("training_split_sha256") == digest else 1)
+PY
+        then
+            echo "Preprocessing artifacts are missing or stale for $model / $operator"
+            missing=1
+        fi
     done
 
     if (( missing )); then
@@ -173,6 +188,9 @@ for model in $MODELS; do
             "$PYTHON_BIN" "$ROOT/privacy_eval/evaluate_temporal_exposure.py" \
                 --model "$model" --operator "$operator" --generated-dir "$generated_dir" \
                 --output "$RESULT_DIR/${model}_${operator}_temporal_${report_tag}.json"
+            "$PYTHON_BIN" "$ROOT/privacy_eval/evaluate_joint_spatiotemporal.py" \
+                --operator "$operator" --generated-dir "$generated_dir" \
+                --output "$RESULT_DIR/${model}_${operator}_joint_spatiotemporal_${report_tag}.json"
         fi
         "$PYTHON_BIN" "$ROOT/privacy_eval/evaluate_spatial_near_duplicates.py" \
             --model "$model" --operator "$operator" --generated-dir "$generated_dir" \

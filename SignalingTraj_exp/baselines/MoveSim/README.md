@@ -15,7 +15,7 @@ Codes for paper in KDD'20 (AI for COVID-19): Learning to Simulate Human Mobility
 
 ## SignalingTraj baseline adapter
 
-`run_movesim.py` adapts the supplied generator and discriminator to SignalingTraj user-day splits. It builds transition and geographic inputs from `train.csv` and `base_station_train.csv`, trains only on training trajectories, and uses `holdout.csv` only for the exact output-length histogram. Generated trajectories are resampled to that histogram and written in the shared SignalingTraj privacy-evaluation format. Source user IDs are not saved or used to condition generation.
+`run_movesim.py` adapts the supplied generator and discriminator to SignalingTraj user-day splits. It builds transition and geographic inputs from `train.csv` and `base_station_train.csv`, trains only on training trajectories, and derives output-length quotas from training trajectories. Generated trajectories are resampled to those quotas and written in the shared SignalingTraj privacy-evaluation format. Source user IDs are not saved or used to condition generation.
 
 From the repository root:
 

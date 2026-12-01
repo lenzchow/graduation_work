@@ -110,7 +110,7 @@ def load_operator_data(repo_root: Path, operator: str, min_length: int = 10,
         train_times=[times for _, _, times, _ in train_rows],
         train_users=[user for user, _, _, _ in train_rows],
         train_start_minutes=[start for _, _, _, start in train_rows],
-        target_lengths=dict(Counter(map(len, (sequence for _, sequence, _, _ in holdout_rows)))),
+        target_lengths=dict(Counter(map(len, (sequence for _, sequence, _, _ in train_rows)))),
         index_to_station=index_to_station,
         index_to_areacode=index_to_areacode,
         index_to_lat_lon=index_to_lat_lon,
@@ -147,7 +147,7 @@ def write_generated(directory: Path, trajectories: Iterable[tuple[list[int], lis
 def validate_target_lengths(trajectories, target_lengths: dict[int, int]) -> None:
     actual = dict(Counter(len(sequence) for sequence, _ in trajectories))
     if actual != target_lengths:
-        raise RuntimeError(f"Generated length histogram {actual} does not match holdout {target_lengths}")
+        raise RuntimeError(f"Generated length histogram {actual} does not match training-derived targets {target_lengths}")
 
 
 def save_ragged_npz(path: Path, fields: dict[str, list]) -> None:

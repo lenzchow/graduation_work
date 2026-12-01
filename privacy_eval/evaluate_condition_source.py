@@ -120,6 +120,8 @@ def main() -> int:
         "manifest": str(args.manifest.resolve()),
         "matched_samples": len(exact),
         "unmatched_manifest_rows": missing,
+        "generated_samples": len(generated),
+        "condition_mapping_coverage": len(exact) / len(generated) if generated else None,
         "exact_source_sequence_match_rate": sum(exact) / len(exact),
         "mean_source_transition_jaccard": statistics.fmean(source_scores),
         "samples_with_at_least_one_decoy": len(strict_top1),
