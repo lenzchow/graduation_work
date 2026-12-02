@@ -16,8 +16,8 @@ FAMILIES = {
         "directory": "CoST-Diff_exp",
         "label": "CoST-Diff",
         "metrics": (
-            "exact_repetition",
             "black_box_mia",
+            "exact_repetition",
             "spatial_near_duplicates",
             "temporal_exposure",
             "joint_spatiotemporal",
@@ -28,8 +28,8 @@ FAMILIES = {
         "directory": "SignalingTraj_exp",
         "label": "SignalingTraj",
         "metrics": (
-            "exact_repetition",
             "black_box_mia",
+            "exact_repetition",
             "spatial_near_duplicates",
             "temporal_exposure",
             "transition_exposure",
