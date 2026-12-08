@@ -20,15 +20,6 @@ def transition_jaccard(left: tuple[str, ...], right: tuple[str, ...]) -> float:
     return len(a & b) / len(a | b)
 
 
-def is_joint_match(left_route, right_route, left_gaps, right_gaps,
-                   spatial_threshold, temporal_tolerance):
-    if len(left_route) != len(right_route) or len(left_gaps) != len(right_gaps):
-        return False
-    spatial = transition_jaccard(left_route, right_route)
-    temporal = statistics.fmean(abs(a - b) for a, b in zip(left_gaps, right_gaps)) if left_gaps else 0.0
-    return spatial >= spatial_threshold and temporal <= temporal_tolerance
-
-
 def read_real(path: Path, vocabulary: set[str]):
     groups = defaultdict(list)
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -97,15 +88,25 @@ def sample(items, max_per_length, rng):
     return buckets
 
 
-def score(generated, refs, spatial_threshold, temporal_tolerance):
-    outcomes = []
+def score_sweep(generated, refs, spatial_thresholds, temporal_tolerances):
+    outcomes = {(spatial, temporal): [] for spatial in spatial_thresholds for temporal in temporal_tolerances}
     for route, gaps in generated:
         candidates = refs.get(len(route), ())
-        outcomes.append(any(is_joint_match(route, ref_route, gaps, ref_gaps,
-                                           spatial_threshold, temporal_tolerance)
-                           for ref_route, ref_gaps in candidates))
-    return {"matched_outputs": len(outcomes),
-            "joint_near_match_rate": sum(outcomes) / len(outcomes) if outcomes else None}
+        similarities = [
+            (transition_jaccard(route, ref_route),
+             statistics.fmean(abs(a - b) for a, b in zip(gaps, ref_gaps)) if gaps else 0.0)
+            for ref_route, ref_gaps in candidates
+            if len(route) == len(ref_route) and len(gaps) == len(ref_gaps)
+        ]
+        for (spatial, temporal), matched in outcomes.items():
+            matched.append(any(jaccard >= spatial and mae <= temporal for jaccard, mae in similarities))
+    return {
+        (spatial, temporal): {
+            "matched_outputs": len(values),
+            "joint_near_match_rate": sum(values) / len(values) if values else None,
+        }
+        for (spatial, temporal), values in outcomes.items()
+    }
 
 
 def main():
@@ -113,12 +114,31 @@ def main():
     parser.add_argument("--operator", choices=("operator0", "operator1", "operator3"), required=True)
     parser.add_argument("--generated-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--spatial-threshold", type=float, default=0.8)
-    parser.add_argument("--temporal-tolerance-minutes", type=float, default=5.0)
+    parser.add_argument("--spatial-threshold", type=float, default=None,
+                        help="Run one spatial threshold (legacy option)")
+    parser.add_argument("--spatial-thresholds", type=float, nargs="+", default=None)
+    parser.add_argument("--temporal-tolerance-minutes", type=float, default=None,
+                        help="Run one temporal tolerance (legacy option)")
+    parser.add_argument("--temporal-tolerances-minutes", type=float, nargs="+", default=None)
     parser.add_argument("--max-reference-per-length", type=int, default=200)
     parser.add_argument("--max-generated", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+
+    spatial_thresholds = args.spatial_thresholds or (
+        [args.spatial_threshold] if args.spatial_threshold is not None
+        else [0.30, 0.40, 0.50, 0.60, 0.70, 0.80]
+    )
+    temporal_tolerances = args.temporal_tolerances_minutes or (
+        [args.temporal_tolerance_minutes] if args.temporal_tolerance_minutes is not None
+        else [5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
+    )
+    if any(value < 0 or value > 1 for value in spatial_thresholds):
+        parser.error("Spatial thresholds must be between 0 and 1")
+    if any(value < 0 for value in temporal_tolerances):
+        parser.error("Temporal tolerances must be non-negative")
+    base_spatial = 0.8 if 0.8 in spatial_thresholds else spatial_thresholds[0]
+    base_temporal = 5.0 if 5.0 in temporal_tolerances else temporal_tolerances[0]
 
     root = Path(__file__).resolve().parents[1]
     split = root / "privacy_eval/local/splits/CoST-Diff_exp/CoST-Diff" / args.operator
@@ -134,15 +154,26 @@ def main():
         generated = rng.sample(generated, args.max_generated)
     train_refs = sample(train, args.max_reference_per_length, rng)
     holdout_refs = sample(holdout, args.max_reference_per_length, rng)
+    train_sweep = score_sweep(generated, train_refs, spatial_thresholds, temporal_tolerances)
+    holdout_sweep = score_sweep(generated, holdout_refs, spatial_thresholds, temporal_tolerances)
     report = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "model": "cost", "operator": args.operator,
         "generated_directory": str(args.generated_dir.resolve()),
         "comparison": "same-length references; transition-set Jaccard and inter-event-gap MAE must both meet thresholds",
-        "spatial_threshold": args.spatial_threshold,
-        "temporal_tolerance_minutes": args.temporal_tolerance_minutes,
-        "training_reference": score(generated, train_refs, args.spatial_threshold, args.temporal_tolerance_minutes),
-        "holdout_reference": score(generated, holdout_refs, args.spatial_threshold, args.temporal_tolerance_minutes),
+        "spatial_threshold": base_spatial,
+        "temporal_tolerance_minutes": base_temporal,
+        "training_reference": train_sweep[(base_spatial, base_temporal)],
+        "holdout_reference": holdout_sweep[(base_spatial, base_temporal)],
+        "threshold_sweep": [
+            {
+                "spatial_threshold": spatial,
+                "temporal_tolerance_minutes": temporal,
+                "training_reference": train_sweep[(spatial, temporal)],
+                "holdout_reference": holdout_sweep[(spatial, temporal)],
+            }
+            for spatial in spatial_thresholds for temporal in temporal_tolerances
+        ],
         "interpretation": "Exploratory joint exposure screen; report thresholds and compare training and holdout rates. Not a privacy guarantee.",
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
