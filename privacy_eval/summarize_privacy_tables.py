@@ -21,6 +21,7 @@ FAMILIES = {
             "spatial_near_duplicates",
             "temporal_exposure",
             "joint_spatiotemporal",
+            "transition_exposure",
             "condition_source_association",
         ),
     },
@@ -97,6 +98,19 @@ def num(value, digits: int = 4) -> str:
     return "N/A" if value is None else f"{float(value):.{digits}f}"
 
 
+def threshold_sweep_text(report: dict, key: str, train_key: str, holdout_key: str,
+                         rate_key: str, digits: int = 2, unit: str = "") -> str:
+    values = []
+    for item in report.get("threshold_sweep", []):
+        threshold = item.get(key)
+        train = item.get(train_key, {})
+        holdout = item.get(holdout_key, {})
+        values.append(
+            f"{num(threshold, digits)}{unit}: {pct(train.get(rate_key))}/{pct(holdout.get(rate_key))}"
+        )
+    return "；".join(values)
+
+
 def metric_value(metric: str, method: str, operator: str, family: str, reports: dict) -> str:
     if method == "Baseline（待评估）":
         return "待评估"
@@ -128,10 +142,15 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
         threshold = num(spatial.get("near_duplicate_threshold"), 2)
         train = spatial.get("nearest_training_route", {})
         holdout = spatial.get("nearest_holdout_route", {})
-        return (
+        base = (
             f"阈值 {threshold}；训练集命中率 {pct(train.get('fraction_at_or_above_threshold'))}；"
             f"留出集命中率 {pct(holdout.get('fraction_at_or_above_threshold'))}"
         )
+        sweep = threshold_sweep_text(
+            spatial, "threshold", "nearest_training_route", "nearest_holdout_route",
+            "fraction_at_or_above_threshold", digits=2,
+        )
+        return f"{base}；阈值敏感性（训练/留出） {sweep}" if sweep else base
 
     if metric == "temporal_exposure":
         if family == "signaling" and method == "signaling":
@@ -140,21 +159,33 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
             return "待评估"
         train = temporal.get("training_reference", {})
         holdout = temporal.get("holdout_reference", {})
-        return (
+        base = (
             f"训练集阈值内比例 {pct(train.get('within_tolerance_rate'))}；"
             f"留出集阈值内比例 {pct(holdout.get('within_tolerance_rate'))}"
         )
+        sweep = threshold_sweep_text(
+            temporal, "tolerance_minutes", "training_reference", "holdout_reference",
+            "within_tolerance_rate", digits=0, unit="分钟",
+        )
+        return f"{base}；阈值敏感性（训练/留出） {sweep}" if sweep else base
 
     if metric == "joint_spatiotemporal":
         if not joint:
             return "待评估"
         train = joint.get("training_reference", {})
         holdout = joint.get("holdout_reference", {})
-        return (
+        base = (
             f"阈值 J≥{num(joint.get('spatial_threshold'), 2)}、时间 MAE≤{num(joint.get('temporal_tolerance_minutes'), 1)}分钟；"
             f"训练集联合命中率 {pct(train.get('joint_near_match_rate'))}；"
             f"留出集联合命中率 {pct(holdout.get('joint_near_match_rate'))}"
         )
+        sweep = "；".join(
+            f"J≥{num(item.get('spatial_threshold'), 2)}/MAE≤{num(item.get('temporal_tolerance_minutes'), 0)}分钟 "
+            f"训练/留出 {pct(item.get('training_reference', {}).get('joint_near_match_rate'))}/"
+            f"{pct(item.get('holdout_reference', {}).get('joint_near_match_rate'))}"
+            for item in joint.get("threshold_sweep", [])
+        )
+        return f"{base}；阈值敏感性（训练/留出） {sweep}" if sweep else base
 
     if metric == "condition_source_association":
         if method.startswith("baseline_"):
@@ -171,11 +202,16 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
         if not release:
             return "待评估"
         exposure = release.get("transition_exposure", {})
-        return (
+        base = (
             f"训练中未见转移率 {pct(exposure.get('unseen_training_transition_rate'))}；"
             f"低频转移率（≤{exposure.get('rare_transition_threshold', '—')}） "
             f"{pct(exposure.get('rare_training_transition_rate'))}"
         )
+        sweep = "；".join(
+            f"≤{item.get('threshold')}: {pct(item.get('rare_training_transition_rate'))}"
+            for item in exposure.get("threshold_sweep", [])
+        )
+        return f"{base}；阈值敏感性 {sweep}" if sweep else base
 
     return "N/A"
 
@@ -221,7 +257,7 @@ def collect_reports(root: Path, family: str, result_dir: Path) -> dict:
     return {key: item[1] for key, item in selected.items()}
 
 
-def build_table(root: Path, family: str) -> tuple[Path, Path, int]:
+def build_table(root: Path, family: str) -> tuple[Path, Path, Path, int]:
     config = FAMILIES[family]
     result_dir = root / config["directory"]
     result_dir.mkdir(parents=True, exist_ok=True)
@@ -284,7 +320,57 @@ def build_table(root: Path, family: str) -> tuple[Path, Path, int]:
     md_path = result_dir / f"{table_name}.md"
     md_path.write_text("\n".join(html), encoding="utf-8")
 
-    return md_path, csv_path, len(reports)
+    sensitivity_path = result_dir / f'{config["label"]}_privacy_threshold_sensitivity.csv'
+    sensitivity_rows = []
+    for (method, operator, kind), report in sorted(reports.items()):
+        if kind == "spatial":
+            for item in report.get("threshold_sweep", []):
+                for reference, report_key in (("训练集", "nearest_training_route"), ("留出集", "nearest_holdout_route")):
+                    summary = item.get(report_key, {})
+                    sensitivity_rows.append([
+                        config["label"], method, operator, "空间近重复", "转移集合 Jaccard",
+                        item.get("threshold"), reference,
+                        summary.get("fraction_at_or_above_threshold"), summary.get("matched_outputs"),
+                    ])
+        elif kind == "temporal":
+            for item in report.get("threshold_sweep", []):
+                for reference, report_key in (("训练集", "training_reference"), ("留出集", "holdout_reference")):
+                    summary = item.get(report_key, {})
+                    sensitivity_rows.append([
+                        config["label"], method, operator, "时间暴露", "时间间隔 MAE（分钟）",
+                        item.get("tolerance_minutes"), reference,
+                        summary.get("within_tolerance_rate"), summary.get("matched_count"),
+                    ])
+        elif kind == "release":
+            exposure = report.get("transition_exposure", {})
+            for item in exposure.get("threshold_sweep", []):
+                sensitivity_rows.append([
+                    config["label"], method, operator, "稀有转移暴露", "训练集转移出现次数上限",
+                    item.get("threshold"), "生成集", item.get("rare_training_transition_rate"),
+                    item.get("transitions_seen_at_most_threshold_times"),
+                ])
+        elif kind == "joint":
+            for item in report.get("threshold_sweep", []):
+                for reference, report_key in (("训练集", "training_reference"), ("留出集", "holdout_reference")):
+                    summary = item.get(report_key, {})
+                    threshold = (
+                        f"J≥{item.get('spatial_threshold')}; "
+                        f"MAE≤{item.get('temporal_tolerance_minutes')}分钟"
+                    )
+                    sensitivity_rows.append([
+                        config["label"], method, operator, "联合时空近重复", "Jaccard×MAE",
+                        threshold, reference, summary.get("joint_near_match_rate"),
+                        summary.get("matched_outputs"),
+                    ])
+    with sensitivity_path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow([
+            "模型", "方法", "数据集", "实验", "阈值定义", "阈值", "参照集合",
+            "命中比例", "命中数量",
+        ])
+        writer.writerows(sensitivity_rows)
+
+    return md_path, csv_path, sensitivity_path, len(reports)
 
 
 def main() -> int:
@@ -294,9 +380,10 @@ def main() -> int:
     args = parser.parse_args()
 
     root = args.root.resolve()
-    md_path, csv_path, count = build_table(root, args.model)
+    md_path, csv_path, sensitivity_path, count = build_table(root, args.model)
     print(f"Markdown table: {md_path}")
     print(f"CSV table: {csv_path}")
+    print(f"Threshold sensitivity CSV: {sensitivity_path}")
     print(f"Reports indexed: {count}")
     return 0
 
