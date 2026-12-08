@@ -75,12 +75,19 @@ def main() -> int:
     parser.add_argument("--index-map", type=Path, default=None,
                         help="Optional run-local index_uli_dict.json for adapted baselines")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--threshold", type=float, default=0.8,
-                        help="Exploratory near-duplicate threshold on transition-set Jaccard")
+    parser.add_argument("--threshold", type=float, default=None,
+                        help="Run only one transition-set Jaccard threshold (legacy option)")
+    parser.add_argument("--thresholds", type=float, nargs="+", default=None,
+                        help="Jaccard thresholds for a sensitivity sweep")
     parser.add_argument("--max-reference-per-length", type=int, default=1000)
     parser.add_argument("--max-generated", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    thresholds = args.thresholds or ([args.threshold] if args.threshold is not None else
+                                     [0.30, 0.40, 0.50, 0.60, 0.70, 0.80])
+    if any(value < 0.0 or value > 1.0 for value in thresholds):
+        parser.error("Jaccard thresholds must be between 0 and 1")
+    base_threshold = 0.8 if 0.8 in thresholds else thresholds[0]
 
     layout = MODEL_LAYOUT[args.model]
     root = Path(__file__).resolve().parents[1]
@@ -109,16 +116,26 @@ def main() -> int:
     if len(generated) > args.max_generated:
         generated = rng.sample(generated, args.max_generated)
 
+    train_scores = closest_scores(generated, train_ref)
+    holdout_scores = closest_scores(generated, holdout_ref)
     report = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "model": args.model,
         "operator": args.operator,
         "generated_directory": str(args.generated_dir.resolve()),
         "similarity": "Jaccard similarity of distinct consecutive station transitions; candidate lengths L-1, L, L+1",
-        "near_duplicate_threshold": args.threshold,
+        "near_duplicate_threshold": base_threshold,
         "generated_scored": len(generated),
-        "nearest_training_route": summarize(closest_scores(generated, train_ref), args.threshold),
-        "nearest_holdout_route": summarize(closest_scores(generated, holdout_ref), args.threshold),
+        "nearest_training_route": summarize(train_scores, base_threshold),
+        "nearest_holdout_route": summarize(holdout_scores, base_threshold),
+        "threshold_sweep": [
+            {
+                "threshold": threshold,
+                "nearest_training_route": summarize(train_scores, threshold),
+                "nearest_holdout_route": summarize(holdout_scores, threshold),
+            }
+            for threshold in thresholds
+        ],
         "interpretation": (
             "Exploratory spatial near-duplicate screening. Transition-set similarity ignores order multiplicity "
             "and is not a privacy guarantee; interpret train and holdout scores together and report the chosen threshold."
