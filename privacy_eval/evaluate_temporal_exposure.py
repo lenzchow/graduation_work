@@ -138,7 +138,10 @@ def main() -> int:
     parser.add_argument("--operator", choices=("operator0", "operator1", "operator3"), required=True)
     parser.add_argument("--generated-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--tolerance-minutes", type=float, default=None)
+    parser.add_argument("--tolerance-minutes", type=float, default=None,
+                        help="Run only one tolerance (legacy option)")
+    parser.add_argument("--tolerances-minutes", type=float, nargs="+", default=None,
+                        help="MAE tolerances in minutes for a sensitivity sweep")
     parser.add_argument("--max-reference-per-length", type=int, default=200)
     parser.add_argument("--max-generated-per-length", type=int, default=500)
     parser.add_argument("--seed", type=int, default=42)
@@ -154,9 +157,13 @@ def main() -> int:
     if not train or not holdout or not generated:
         raise ValueError(f"Empty input: train={len(train)}, holdout={len(holdout)}, generated={len(generated)}")
 
-    tolerance = args.tolerance_minutes
-    if tolerance is None:
-        tolerance = 60.0 if args.model == "signaling" else 5.0
+    tolerances = args.tolerances_minutes or (
+        [args.tolerance_minutes] if args.tolerance_minutes is not None
+        else [5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
+    )
+    if any(value < 0.0 for value in tolerances):
+        parser.error("Temporal tolerances must be non-negative")
+    tolerance = 5.0 if 5.0 in tolerances else tolerances[0]
     rng = random.Random(args.seed)
     train_refs = sample_by_length(train, args.max_reference_per_length, rng)
     holdout_refs = sample_by_length(holdout, args.max_reference_per_length, rng)
@@ -172,6 +179,14 @@ def main() -> int:
         "time_unit": "minutes",
         "training_reference": summarize(train_errors, tolerance),
         "holdout_reference": summarize(holdout_errors, tolerance),
+        "threshold_sweep": [
+            {
+                "tolerance_minutes": value,
+                "training_reference": summarize(train_errors, value),
+                "holdout_reference": summarize(holdout_errors, value),
+            }
+            for value in tolerances
+        ],
         "interpretation": (
             "A temporal similarity screen, not a standalone privacy guarantee. Signal outputs encode time "
             "at hour resolution, so its interval comparison is coarse. Generated-to-training similarity "
