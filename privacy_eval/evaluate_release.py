@@ -49,7 +49,11 @@ def parse_args() -> argparse.Namespace:
                         help="Maximum train and holdout trajectories used for the MIA probe")
     parser.add_argument("--max-generated-for-mia", type=int, default=10000,
                         help="Maximum generated trajectories used for similarity scoring")
-    parser.add_argument("--rare-transition-count", type=int, default=3)
+    rare_group = parser.add_mutually_exclusive_group()
+    rare_group.add_argument("--rare-transition-count", type=int, default=None,
+                            help="Run one rare-transition threshold (legacy option)")
+    rare_group.add_argument("--rare-transition-counts", type=int, nargs="+", default=None,
+                            help="Training occurrence-count thresholds for a sensitivity sweep")
     return parser.parse_args()
 
 
@@ -214,6 +218,13 @@ def distribution(values: list[float]) -> dict[str, float | None]:
 
 def main() -> int:
     args = parse_args()
+    rare_thresholds = args.rare_transition_counts or (
+        [args.rare_transition_count] if args.rare_transition_count is not None
+        else [3, 5, 10, 15, 20, 30, 50, 100]
+    )
+    if any(value < 0 for value in rare_thresholds):
+        raise ValueError("Rare-transition thresholds must be non-negative")
+    rare_threshold = 3 if 3 in rare_thresholds else rare_thresholds[0]
     layout = MODEL_LAYOUT[args.model]
     repo_root = Path(__file__).resolve().parents[1]
     model_root = repo_root / layout["root"]
@@ -260,9 +271,24 @@ def main() -> int:
         train_transition_counts[transition] == 0 for transition in generated_transitions
     )
     rare_transition_count = sum(
-        train_transition_counts[transition] <= args.rare_transition_count
+        train_transition_counts[transition] <= rare_threshold
         for transition in generated_transitions
     )
+    rare_transition_sweep = [
+        {
+            "threshold": threshold,
+            "transitions_seen_at_most_threshold_times": sum(
+                train_transition_counts[transition] <= threshold
+                for transition in generated_transitions
+            ),
+            "rare_training_transition_rate": (
+                sum(train_transition_counts[transition] <= threshold
+                    for transition in generated_transitions) / len(generated_transitions)
+                if generated_transitions else None
+            ),
+        }
+        for threshold in rare_thresholds
+    ]
     rare_exact_train = sum(
         sequence in train_counts and train_counts[sequence] == 1 for sequence in generated
     )
@@ -318,7 +344,8 @@ def main() -> int:
                 rare_transition_count / len(generated_transitions)
                 if generated_transitions else None
             ),
-            "rare_transition_threshold": args.rare_transition_count,
+            "rare_transition_threshold": rare_threshold,
+            "threshold_sweep": rare_transition_sweep,
         },
         "black_box_distance_mia_probe": {
             "score": "maximum bigram Jaccard similarity to generated trajectories of length L-1, L, or L+1",
