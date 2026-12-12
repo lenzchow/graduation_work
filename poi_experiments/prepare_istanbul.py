@@ -159,6 +159,10 @@ def main(default_profile: str | None = None) -> None:
     parser.add_argument("--vgae-epochs", type=int, default=50)
     parser.add_argument("--embedding-dim", type=int, default=64)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--split-seed", type=int, default=42,
+                        help="seed for the shared trajectory-level train/test split")
+    parser.add_argument("--train-fraction", type=float, default=0.8,
+                        help="fraction of the combined source trajectories assigned to training")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--trust-pickle-source", action="store_true",
                         help="allow loading the official Marionette pickle files, which use Python pickle serialization")
@@ -168,13 +172,25 @@ def main(default_profile: str | None = None) -> None:
         parser.error("Marionette files use Python pickle serialization; verify the source and pass --trust-pickle-source")
     if args.vgae_epochs < 1 or args.embedding_dim < 2:
         parser.error("vgae-epochs must be positive and embedding-dim must be at least 2")
+    if not 0.0 < args.train_fraction < 1.0:
+        parser.error("train-fraction must be strictly between 0 and 1")
 
     output = args.output or (Path(__file__).resolve().parent / "data" / "istanbul_daily" / profile)
     src = source_directory(args.source, output.parent / ".cache" / "istanbul")
     raw_train = load_torch_pickle(src / "Istanbul_train.pkl")
     raw_test = load_torch_pickle(src / "Istanbul_test.pkl")
-    original_train = raw_train["sequences"]
-    original_test = raw_test["sequences"]
+    source_train = raw_train["sequences"]
+    source_test = raw_test["sequences"]
+    source_pool = ([(row, "Istanbul_train.pkl", index) for index, row in enumerate(source_train)]
+                   + [(row, "Istanbul_test.pkl", index) for index, row in enumerate(source_test)])
+    permutation = np.random.default_rng(args.split_seed).permutation(len(source_pool))
+    train_count = int(round(len(source_pool) * args.train_fraction))
+    train_pool_indices = sorted(permutation[:train_count].tolist())
+    test_pool_indices = sorted(permutation[train_count:].tolist())
+    train_entries = [source_pool[index] for index in train_pool_indices]
+    test_entries = [source_pool[index] for index in test_pool_indices]
+    original_train = [entry[0] for entry in train_entries]
+    original_test = [entry[0] for entry in test_entries]
     train_pois = sorted({int(poi) for row in original_train for poi in row["checkins"]})
     poi_to_index = {poi: index for index, poi in enumerate(train_pois)}
     categories = dict(raw_test.get("poi_category", {}))
@@ -224,9 +240,9 @@ def main(default_profile: str | None = None) -> None:
         attrs = np.column_stack((coords_scaled, cat_onehot, count_scaled, grid_xy)).astype(np.float32)
         embedding_method = "train-only VGAE on POI identity plus normalized coordinates, category one-hot, log visit count, 1-km grid coordinates, and the POI transition graph"
 
-    def convert(rows: list[dict], split: str) -> list[dict]:
+    def convert(rows: list[tuple[dict, str, int]], split: str) -> list[dict]:
         converted = []
-        for sequence_index, row in enumerate(rows):
+        for sequence_index, (row, source_file, source_sequence_index) in enumerate(rows):
             original_ids = [int(poi) for poi in row["checkins"]]
             times = np.asarray(row["arrival_times"], dtype=np.float64) * 60.0
             if len(original_ids) != len(times):
@@ -241,6 +257,8 @@ def main(default_profile: str | None = None) -> None:
             record = {
                 "split": split,
                 "sequence_index": sequence_index,
+                "source_partition_file": source_file,
+                "source_partition_sequence_index": source_sequence_index,
                 "poi_indices": indices,
                 "original_poi_ids": original_ids,
                 "times_minutes": times.tolist(),
@@ -298,6 +316,13 @@ def main(default_profile: str | None = None) -> None:
         "preprocessing_profile": profile,
         "source_files": ["Istanbul_train.pkl", "Istanbul_test.pkl"],
         "source_loader": "torch.load(weights_only=False); explicit --trust-pickle-source required",
+        "data_split": {"unit": "trajectory", "policy": "random re-split of concatenated source train and test sequences",
+                       "seed": args.split_seed, "requested_train_fraction": args.train_fraction,
+                       "actual_train_fraction": len(original_train) / len(source_pool),
+                       "actual_test_fraction": len(original_test) / len(source_pool),
+                       "source_pool_sequences": len(source_pool), "source_train_sequences": len(source_train),
+                       "source_test_sequences": len(source_test), "train_sequences": len(original_train),
+                       "test_sequences": len(original_test)},
         "window": "fixed 24-hour sequence supplied by dataset; active first-to-last span varies",
         "source_has_user_id": False,
         "source_has_calendar_date": False,
@@ -306,8 +331,8 @@ def main(default_profile: str | None = None) -> None:
         "event_semantics": "inter-check-in time gaps; dwell duration is unavailable and is not inferred",
         "vocabulary_policy": "POIs observed in the training split only; test-only POIs are encoded as -1 and excluded from model inputs",
         "sequence_policy": "preserve every source sequence; no trajectory deduplication or length filtering",
-        "sequence_counts": {"train_input": len(original_train), "train_output": len(train_records),
-                            "test_input": len(original_test), "test_output": len(test_records)},
+        "sequence_counts": {"source_pool": len(source_pool), "train_output": len(train_records),
+                            "test_output": len(test_records)},
         "artifacts": {"poi_index_mapping": "poi_index_mapping.json",
                       "training_transition_edge_list": "poi_transition_edges.csv",
                       "transition_matrix_and_node_features": "poi_arrays.npz",

@@ -8,9 +8,9 @@
 
 官方代码以 Git 子模块固定在 `poi_baselines/upstream/Marionette`，版本为 V1.0.0。上游 `evaluations/preprocessing.py` 是面向下游推荐评测的数据转换，会跳过签到数不超过 1 的序列；轨迹生成预处理不调用该脚本。上游仓库未声明单独的软件许可证，因此项目只保存子模块引用，不复制其源码或签到数据到本仓库。拉取后执行 `git submodule update --init -- poi_baselines/upstream/Marionette` 获取上游文件。
 
-以原始 train/test 划分为准，不施加地点频次、地理范围或轨迹长度过滤。两个预处理器各自生成数据目录，但使用同一原始划分、训练集 POI 索引和转移边。测试集中训练未见 POI 映射为 `-1`，不进入模型输入。SignalingTraj 的 VGAE 使用 POI 身份 one-hot（以可训练的节点身份表实现）和训练转移图；CoST-Diff 的 VGAE 另外使用标准化坐标、类别 one-hot、训练访问次数及 1 km 网格特征，并单独构造起点位置、星期、起始时刻和逐事件时段条件。两套嵌入分别拟合、保存，不共用权重。
+将上游两个文件中的轨迹合并为样本池，再按固定随机种子进行轨迹级 80:20 划分；数据没有持久用户 ID，因此该划分单位是轨迹，不是用户。以本次数据池 11,949 条轨迹和默认种子 42 计，训练集为 9,559 条、测试集为 2,390 条。后续不施加地点频次、地理范围或轨迹长度过滤。两个预处理器使用相同划分和训练集 POI 索引、转移边；测试集中训练未见 POI 映射为 `-1`，不进入模型输入。SignalingTraj 的 VGAE 使用 POI 身份 one-hot（以可训练的节点身份表实现）和训练转移图；CoST-Diff 的 VGAE 另外使用标准化坐标、类别 one-hot、训练访问次数及 1 km 网格特征，并单独构造起点位置、星期、起始时刻和逐事件时段条件。两套嵌入分别拟合、保存，不共用权重。每次预处理会在 `manifest.json` 记录实际划分数和测试集未见 POI 数。
 
-Istanbul 在本地实读的 train/test 分别为 7,160/4,789 条、44,414/29,666 次签到，平均长度为 6.20/6.19。训练词表 3,445 个 POI；测试侧有 20 个训练未见 POI、107 次签到，占测试签到 0.36%。GeoGen `gw-sto` 也可获得，但按固定日窗切分后平均每个非空窗约 2.41/2.10 次签到，测试窗含训练未见地点事件约 27.1%；改用七日窗则要重定义 CoST-Diff 的日内时间条件。故共用实验选 Istanbul 日窗。窗口固定为 24 小时，不要求签到覆盖全天或每条轨迹的首末签到间隔为 24 小时。
+原始文件分别包含 7,160 和 4,789 条轨迹；合并后按上述规则重新划分。GeoGen `gw-sto` 也可获得，但按固定日窗切分后平均每个非空窗约 2.41/2.10 次签到，测试窗含训练未见地点事件约 27.1%；改用七日窗则要重定义 CoST-Diff 的日内时间条件。故共用实验选 Istanbul 日窗。窗口固定为 24 小时，不要求签到覆盖全天或每条轨迹的首末签到间隔为 24 小时。
 
 Istanbul 包内没有独立 LICENSE 文件。实验输出和转换数据均不纳入 Git；再次分发原始数据前需核对数据提供方许可。
 
@@ -36,11 +36,13 @@ git submodule update --init -- poi_baselines/upstream/Marionette
 python poi_experiments/prepare_signaling_istanbul.py \
   --source poi_baselines/upstream/Marionette/data/Istanbul \
   --trust-pickle-source \
+  --split-seed 42 --train-fraction 0.8 \
   --vgae-epochs 10 --embedding-dim 64 \
   --output poi_experiments/data/istanbul_daily/signaling
 python poi_experiments/prepare_costdiff_istanbul.py \
   --source poi_baselines/upstream/Marionette/data/Istanbul \
   --trust-pickle-source \
+  --split-seed 42 --train-fraction 0.8 \
   --vgae-epochs 10 --embedding-dim 64 \
   --output poi_experiments/data/istanbul_daily/costdiff
 ```
@@ -81,11 +83,13 @@ python poi_experiments/run_mirage.py --epochs 1 --vae-epochs 1 --batch-size 4 --
 git submodule update --init -- poi_baselines/upstream/Marionette
 python poi_experiments/prepare_signaling_istanbul.py \
   --source poi_baselines/upstream/Marionette/data/Istanbul \
-  --trust-pickle-source --vgae-epochs 10 --embedding-dim 64 --device cpu \
+  --trust-pickle-source --split-seed 42 --train-fraction 0.8 \
+  --vgae-epochs 10 --embedding-dim 64 --device cpu \
   --output poi_experiments/data/istanbul_daily/signaling
 python poi_experiments/prepare_costdiff_istanbul.py \
   --source poi_baselines/upstream/Marionette/data/Istanbul \
-  --trust-pickle-source --vgae-epochs 10 --embedding-dim 64 --device cpu \
+  --trust-pickle-source --split-seed 42 --train-fraction 0.8 \
+  --vgae-epochs 10 --embedding-dim 64 --device cpu \
   --output poi_experiments/data/istanbul_daily/costdiff
 ```
 
