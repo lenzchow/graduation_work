@@ -69,9 +69,6 @@ def main():
                                        dtype=torch.float32, device=device).unsqueeze(0)
                 mu, sigma, logits = model(marks, gaps, lengths=torch.tensor([len(route)], device=device))
                 dt = float(torch.exp(mu[0, -1] + sigma[0, -1] * torch.randn((), device=device)).clamp_min(1e-3).cpu())
-                remaining = length - len(route)
-                max_gap = max(1e-3, (1439.0 - clock[-1]) / remaining)
-                dt = min(dt, max_gap)
                 probabilities = torch.softmax(logits[0, -1], dim=-1)
                 next_poi = int(torch.multinomial(probabilities, 1).item())
                 route.append(next_poi)
@@ -88,7 +85,7 @@ def main():
         "baseline": "ERTPP", "chapter": 4, "epochs": args.epochs,
         "train_trajectories_seen": len(dataset), "history": history,
         "input_time": "inter-check-in intervals in minutes; no dwell time is available",
-        "generation_time": "sampled from log-normal head and capped to the 24-hour window",
+        "generation_time": "sampled from the log-normal head; out-of-window suffixes are truncated with matching POIs",
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     save_generated(data, run_dir, routes, clocks, model="ertpp", chapter=4, seed=args.seed,
                    notes={"training_rows": len(train_rows), "time_and_mark_heads": True})

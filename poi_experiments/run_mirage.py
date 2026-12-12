@@ -147,9 +147,6 @@ def main():
             times = (sample.inter_times[0, :length].cumsum(-1) * 1440.0).cpu().tolist()
             if len(route) != length or min(route) < 0:
                 raise RuntimeError(f"MIRAGE returned invalid POI sequence for requested length {length}")
-            if times[-1] >= 1440.0:
-                scale = 1439.999 / times[-1]
-                times = [float(value * scale) for value in times]
             routes.append([int(x) for x in route])
             clocks.append([float(x) for x in times])
 

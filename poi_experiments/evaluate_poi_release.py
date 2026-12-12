@@ -311,6 +311,7 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
     if source_rows:
         source_exact, source_scores, strict_top1, tied_top1 = [], [], [], []
         source_length_mismatches = 0
+        unrankable_pairs = 0
         for row in source_rows:
             source_index = int(row["source_sequence_index"])
             if not 0 <= source_index < len(data.train):
@@ -319,33 +320,37 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
             query = tuple(map(int, row["poi_indices"]))
             if len(source) != len(query):
                 source_length_mismatches += 1
+            source_exact.append(query == source)
+            query_transitions = transitions(query)
+            if not query_transitions:
+                unrankable_pairs += 1
                 continue
             source_set = transitions(source)
-            source_score = jaccard(transitions(query), source_set)
+            source_score = jaccard(query_transitions, source_set)
             decoys = [tuple(map(int, item["poi_indices"])) for i, item in enumerate(data.train)
-                      if i != source_index and len(item["poi_indices"]) == len(query)]
+                      if i != source_index and len(item["poi_indices"]) == len(source)]
             if len(decoys) > max_candidates - 1:
                 decoys = rng.sample(decoys, max_candidates - 1)
             decoy_scores = [jaccard(transitions(query), transitions(item)) for item in decoys]
-            source_exact.append(query == source)
             source_scores.append(source_score)
             if decoy_scores:
                 strict_top1.append(source_score > max(decoy_scores))
                 tied_top1.append(source_score >= max(decoy_scores))
         condition_source = {
-            "status": "computed" if source_length_mismatches == 0 else ("computed_partial" if source_scores else "not_computable"),
+            "status": "computed" if source_scores and not unrankable_pairs else ("computed_partial" if source_scores else "not_computable"),
             "paired_samples": len(source_rows),
             "scored_pairs": len(source_scores),
+            "unrankable_pairs_without_transitions": unrankable_pairs,
             "length_mismatch_pairs": source_length_mismatches,
             "exact_sequence_match_rate": sum(source_exact) / len(source_exact) if source_exact else None,
             "mean_source_transition_jaccard": statistics.fmean(source_scores) if source_scores else None,
             "strict_top1_rate": sum(strict_top1) / len(strict_top1) if strict_top1 else None,
             "top1_or_tied_rate": sum(tied_top1) / len(tied_top1) if tied_top1 else None,
             "rankable_samples": len(strict_top1),
-            "reference": "actual condition-source training record; decoys sampled from same-length training records",
+            "reference": "actual condition-source training record; decoys sampled to match its original length; Jaccard permits a truncated generated prefix",
         }
         if source_length_mismatches:
-            condition_source["reason"] = "Generated and condition-source trajectories differ in length; mismatched pairs were excluded from source-association scores."
+            condition_source["reason"] = "Some generated POI sequences were truncated at the time-window boundary; their retained prefixes were compared with the actual full source record and source-length decoys."
     else:
         condition_source = {"status": "not_applicable", "reason": "The generator did not receive or retain a paired condition-source record."}
 

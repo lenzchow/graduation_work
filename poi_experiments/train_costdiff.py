@@ -20,6 +20,7 @@ sys.path.insert(0, str(MODEL_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from poi_data import batch_by_length, load_prepared, write_jsonl
+from poi_baseline_utils import truncate_at_window_end
 from models.diff_module import diff_CSDI
 from models.model import Diff_RNTraj
 
@@ -115,7 +116,8 @@ def main() -> None:
     index_buckets, time_buckets, slot_buckets, weekday_buckets, record_buckets = train_buckets
     rng = np.random.default_rng(args.seed)
     length_values = np.asarray([len(row["poi_indices"]) for row in data.train], dtype=np.int64)
-    time_window_scaled_sequences = 0
+    time_window_truncated_sequences = 0
+    time_window_truncated_events = 0
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = ROOT / "poi_experiments" / "runs" / f"costdiff_istanbul_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -136,21 +138,20 @@ def main() -> None:
             source_rows = record_buckets[length]
             for sequence, gaps, source_bucket_index in zip(ids_np, dt_np, source_np):
                 source = source_rows[int(source_bucket_index)]
-                start_minute = min(max(float(source["times_minutes"][0]), 0.0), np.nextafter(1440.0, 0.0))
+                start_minute = float(source["times_minutes"][0])
                 event_times = [start_minute]
                 generated_gaps = np.maximum(np.asarray(gaps[:-1], dtype=np.float64), 0.0)
-                remaining_minutes = max(0.0, np.nextafter(1440.0, 0.0) - start_minute)
-                gap_total = float(generated_gaps.sum())
-                if gap_total > remaining_minutes and gap_total > 0:
-                    generated_gaps *= remaining_minutes / gap_total
-                    time_window_scaled_sequences += 1
                 for gap in generated_gaps:
-                    event_times.append(min(event_times[-1] + float(gap), np.nextafter(1440.0, 0.0)))
+                    event_times.append(event_times[-1] + float(gap))
                 sequence = [int(value) for value in sequence]
                 if len(sequence) != len(event_times):
                     raise RuntimeError("CoST-Diff location and event-time lengths differ before serialization")
                 if not sequence:
                     raise RuntimeError("CoST-Diff generation produced an empty trajectory")
+                sequence, event_times, removed_events = truncate_at_window_end(sequence, event_times)
+                if removed_events:
+                    time_window_truncated_sequences += 1
+                    time_window_truncated_events += removed_events
                 original_ids = [data.poi_ids[index] for index in sequence]
                 coords = data.coords[np.asarray(sequence, dtype=np.int64)].tolist()
                 generated.append({
@@ -160,6 +161,7 @@ def main() -> None:
                     "coordinates_lat_lon": coords,
                     "arrival_minutes": event_times,
                     "inter_event_gaps_minutes": np.diff(event_times).tolist(),
+                    "events_truncated_at_window_end": removed_events,
                     "weekday": int(source["weekday"]),
                     "source_sequence_index": int(source["sequence_index"]),
                     "source_bucket_index": int(source_bucket_index),
@@ -182,7 +184,9 @@ def main() -> None:
         "generated_length_min_max": [min(map(len, (row["poi_indices"] for row in generated))), max(map(len, (row["poi_indices"] for row in generated)))],
         "generated_poi_in_vocabulary": all(0 <= poi < len(data.poi_ids) for row in generated for poi in row["poi_indices"]),
         "generated_times_inside_24h": all(all(0 <= t < 1440 for t in row["arrival_minutes"]) for row in generated),
-        "time_window_scaled_sequences": time_window_scaled_sequences,
+        "time_boundary_policy": "truncate at the first event with time >= 1440 minutes and truncate the aligned POI suffix",
+        "sequences_truncated_at_window_end": time_window_truncated_sequences,
+        "events_truncated_at_window_end": time_window_truncated_events,
         "time_metric_applicable": True,
         "time_metric_note": "CoST-Diff generates event times; inter-check-in gaps are not dwell durations.",
         "condition_source_pairs": len(generated),

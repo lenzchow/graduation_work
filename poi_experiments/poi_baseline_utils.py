@@ -19,33 +19,65 @@ def sample_target_lengths(train_rows: list[dict], count: int, seed: int) -> list
     return rng.choice(lengths, size=count, replace=True).astype(int).tolist()
 
 
-def save_generated(data: PoiData, run_dir: Path, routes: list[list[int]], times: list[list[float]],
+def truncate_at_window_end(route: list[int], times: list[float], end_minute: float = 1440.0) -> tuple[list[int], list[float], int]:
+    """Keep all in-window events and truncate the matching spatial suffix."""
+    if len(route) != len(times):
+        raise ValueError("route and time lengths differ before window truncation")
+    clock = [float(value) for value in times]
+    if not np.isfinite(clock).all() or any(value < 0 for value in clock):
+        raise ValueError("event times must be finite and nonnegative")
+    if any(right < left for left, right in zip(clock, clock[1:])):
+        raise ValueError("event times must be monotonic")
+    keep = next((index for index, value in enumerate(clock) if value >= end_minute), len(clock))
+    removed = len(clock) - keep
+    route = [int(value) for value in route[:keep]]
+    clock = clock[:keep]
+    if not route:
+        raise ValueError("all generated events fall outside the observation window")
+    return route, clock, removed
+
+
+def save_generated(data: PoiData, run_dir: Path, routes: list[list[int]], times: list[list[float]] | None,
                    *, model: str, chapter: int, seed: int, notes: dict | None = None,
                    time_metric_applicable: bool = True, time_metric_note: str | None = None) -> None:
-    if len(routes) != len(times):
+    if times is not None and len(routes) != len(times):
         raise ValueError("route and time counts differ")
     rows = []
-    for index, (route, clock) in enumerate(zip(routes, times)):
+    truncated_sequences = 0
+    truncated_events = 0
+    clocks = times if times is not None else [None] * len(routes)
+    for index, (route, clock) in enumerate(zip(routes, clocks)):
         route = [int(value) for value in route]
-        clock = [float(value) for value in clock]
-        if not route or len(route) != len(clock):
-            raise ValueError(f"invalid generated sequence at index {index}")
+        if not route:
+            raise ValueError(f"empty generated sequence at index {index}")
         if min(route) < 0 or max(route) >= len(data.poi_ids):
             raise ValueError(f"generated POI index outside training vocabulary at index {index}")
-        if not np.isfinite(clock).all() or np.any(np.diff(clock) < 0):
-            raise ValueError(f"invalid generated event times at index {index}")
-        if clock[0] < 0 or clock[-1] >= 1440:
-            raise ValueError(f"generated event time outside the 24-hour window at index {index}")
-        rows.append({
+        row = {
             "trajectory_index": index,
             "poi_indices": route,
             "original_poi_ids": [data.poi_ids[value] for value in route],
             "coordinates_lat_lon": data.coords[np.asarray(route, dtype=np.int64)].tolist(),
-            "arrival_minutes": clock,
-            "inter_event_gaps_minutes": np.diff(clock).tolist(),
             "window_hours": 24,
-            "time_semantics": "event times; gaps are inter-check-in intervals, not dwell duration",
-        })
+        }
+        if clock is not None:
+            clock = [float(value) for value in clock]
+            if not np.isfinite(clock).all() or np.any(np.diff(clock) < 0) or clock[0] < 0:
+                raise ValueError(f"invalid generated event times at index {index}")
+            route, clock, removed = truncate_at_window_end(route, clock)
+            if removed:
+                truncated_sequences += 1
+                truncated_events += removed
+                routes[index] = route
+                row["poi_indices"] = route
+                row["original_poi_ids"] = [data.poi_ids[value] for value in route]
+                row["coordinates_lat_lon"] = data.coords[np.asarray(route, dtype=np.int64)].tolist()
+            row.update({
+                "events_truncated_at_window_end": removed,
+                "arrival_minutes": clock,
+                "inter_event_gaps_minutes": np.diff(clock).tolist(),
+                "time_semantics": "event times; gaps are inter-check-in intervals, not dwell duration",
+            })
+        rows.append(row)
     write_jsonl(run_dir / "generated.jsonl", rows)
     summary = {
         "baseline": model,
@@ -59,8 +91,11 @@ def save_generated(data: PoiData, run_dir: Path, routes: list[list[int]], times:
         ).items())),
         "generated_length_min_max": [min(map(len, routes)), max(map(len, routes))],
         "generated_poi_in_vocabulary": True,
-        "generated_times_inside_24h": True,
-        "time_metric_applicable": time_metric_applicable,
+        "generated_times_inside_24h": times is not None,
+        "time_boundary_policy": "truncate each sequence at its first event with time >= 1440 minutes; truncate the aligned POI suffix",
+        "sequences_truncated_at_window_end": truncated_sequences,
+        "events_truncated_at_window_end": truncated_events,
+        "time_metric_applicable": time_metric_applicable and times is not None,
         "time_metric_note": time_metric_note or "Event times are generated by this method or its documented POI adapter.",
         "time_semantics": "check-in event time; inter-event intervals are not dwell duration",
         "notes": notes or {},

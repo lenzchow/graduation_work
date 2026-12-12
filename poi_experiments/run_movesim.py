@@ -95,9 +95,7 @@ def sample_event_hours(data, count, length, rng):
         minute = float(rng.choice(start_samples))
         minutes = [minute]
         for step in range(length - 1):
-            remaining_steps = length - step - 1
-            max_gap = max(1e-3, (1439.999 - minute) / remaining_steps)
-            minute += min(float(rng.choice(gaps)), max_gap)
+            minute += float(rng.choice(gaps))
             minutes.append(minute)
         all_minutes.append(minutes)
         all_hours.append([int(value // 60) % 24 for value in minutes])

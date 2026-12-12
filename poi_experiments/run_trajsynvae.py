@@ -144,9 +144,7 @@ def main():
                 route.append(int(torch.multinomial(probs / probs.sum(dim=1, keepdim=True), 1).item()))
                 if step + 1 < length:
                     rate = float(log_rate[:, -1].exp().clamp_min(1e-6).item())
-                    remaining = length - step - 1
-                    max_wait = max(1e-3, (1439.0 - current_times[-1]) / remaining)
-                    wait = min(float(rng.exponential(1.0 / rate)), max_wait)
+                    wait = float(rng.exponential(1.0 / rate))
                     current_times.append(current_times[-1] + max(1e-3, wait))
             routes.append(route)
             clocks.append(current_times)

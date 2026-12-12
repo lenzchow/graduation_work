@@ -66,12 +66,10 @@ def main() -> None:
         routes, clocks = [], []
         for route, rel_times in generated:
             gaps = np.diff(rel_times)
-            if gaps.sum() > 1439.0:
-                gaps = gaps * (1439.0 / gaps.sum())
-            start = min(float(rng.choice(start_minutes)), max(0.0, 1439.0 - float(gaps.sum())))
+            start = float(rng.choice(start_minutes))
             routes.append(route)
             clocks.append([start] + (start + np.cumsum(gaps)).tolist())
-        model_note = "first-order POI transition model; start time sampled from training; inter-event gaps rescaled only when needed to remain in the fixed daily window"
+        model_note = "first-order POI transition model; start time and gaps sampled from training; any event suffix beyond the 24-hour boundary is truncated with its POIs"
     elif args.baseline == "timegeo":
         from timegeo import Time_geo
         random.seed(args.seed)
@@ -122,9 +120,7 @@ def main() -> None:
         routes, clocks = [], []
         for route, rel_times in raw:
             gaps = np.diff(rel_times)
-            if gaps.sum() > 1439.0:
-                gaps = gaps * (1439.0 / gaps.sum())
-            start = min(float(rng.choice(start_minutes)), max(0.0, 1439.0 - float(gaps.sum())))
+            start = float(rng.choice(start_minutes))
             routes.append(route)
             clocks.append([start] + (start + np.cumsum(gaps)).tolist())
         model_note = "standalone marked exponential-Hawkes reimplementation; event intensity and marks fitted on training events and transitions"

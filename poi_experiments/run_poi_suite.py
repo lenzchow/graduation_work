@@ -26,12 +26,14 @@ HERE = Path(__file__).resolve().parent
 RUNS = HERE / "runs"
 CHAPTER_METHODS = {
     3: ("signaling", "markov", "movesim", "timegeo"),
-    4: ("costdiff", "ertpp", "trajsynvae", "mirage", "markov", "timegeo", "hawkes"),
+    4: ("costdiff", "ertpp", "trajsynvae", "mirage", "markov", "timegeo", "hawkes",
+        "rmtpp", "diff_rntraj", "cola"),
 }
-UNAVAILABLE_CH4 = {
-    "rmtpp": "the checked-in TensorFlow code trains and predicts next events but has no generative sampling entry point",
-    "diff_rntraj": "requires a road network and road-segment trajectories; the selected Istanbul release contains POI check-ins only",
-    "cola": "requires source and target cities for cross-city transfer; the selected experiment contains Istanbul only",
+UNAVAILABLE_CH4 = {}
+ADAPTATION_CH4 = {
+    "rmtpp": "PyTorch adaptation of the checked-in RMTPP mark/time likelihood with generative sampling",
+    "diff_rntraj": "POI-node diffusion adaptation; road-specific features and loss are not included",
+    "cola": "single-city POI sequence adaptation; cross-city meta-learning is not evaluated",
 }
 
 
@@ -51,6 +53,12 @@ def build_command(method: str, chapter: int, profile: str, data_dir: Path,
             return common + [str(HERE / "run_movesim.py"), *data_arg, "--epochs", "1", "--batch-size", "2", "--max-batches", "2", "--generate", str(generated_count), "--window", "5", "--device", device]
         if method == "ertpp":
             return common + [str(HERE / "run_ertpp.py"), *data_arg, "--epochs", "1", "--batch-size", "4", "--max-train", "16", "--generate", str(generated_count), "--device", device]
+        if method == "rmtpp":
+            return common + [str(HERE / "run_rmtpp_poi.py"), *data_arg, "--epochs", "1", "--batch-size", "4", "--max-train", "16", "--generate", str(generated_count), "--device", device]
+        if method == "diff_rntraj":
+            return common + [str(HERE / "run_diff_rntraj_poi.py"), *data_arg, "--epochs", "1", "--batch-size", "4", "--max-train", "16", "--generate", str(generated_count), "--diffusion-steps", "4", "--device", device]
+        if method == "cola":
+            return common + [str(HERE / "run_cola_poi.py"), *data_arg, "--epochs", "1", "--batch-size", "4", "--max-train", "16", "--generate", str(generated_count), "--device", device]
         if method == "trajsynvae":
             return common + [str(HERE / "run_trajsynvae.py"), *data_arg, "--epochs", "1", "--batch-size", "4", "--max-train", "4", "--generate", str(generated_count), "--latent-size", "8", "--device", device]
         if method == "mirage":
@@ -73,6 +81,16 @@ def build_command(method: str, chapter: int, profile: str, data_dir: Path,
         return common + [str(HERE / "run_movesim.py"), *data_arg, *args]
     if method == "ertpp":
         return common + [str(HERE / "run_ertpp.py"), *data_arg, "--epochs", str(epochs),
+                         "--batch-size", str(batch_size), "--max-train", "0", "--generate", str(generated_count), "--device", device]
+    if method == "rmtpp":
+        return common + [str(HERE / "run_rmtpp_poi.py"), *data_arg, "--epochs", str(epochs),
+                         "--batch-size", str(batch_size), "--max-train", "0", "--generate", str(generated_count), "--device", device]
+    if method == "diff_rntraj":
+        return common + [str(HERE / "run_diff_rntraj_poi.py"), *data_arg, "--epochs", str(epochs),
+                         "--batch-size", str(batch_size), "--max-train", "0", "--generate", str(generated_count),
+                         "--diffusion-steps", str(diffusion_steps), "--device", device]
+    if method == "cola":
+        return common + [str(HERE / "run_cola_poi.py"), *data_arg, "--epochs", str(epochs),
                          "--batch-size", str(batch_size), "--max-train", "0", "--generate", str(generated_count), "--device", device]
     if method == "trajsynvae":
         return common + [str(HERE / "run_trajsynvae.py"), *data_arg, "--epochs", str(epochs),
@@ -106,6 +124,8 @@ def list_methods(chapter: int) -> None:
     if chapter == 4:
         for method, reason in UNAVAILABLE_CH4.items():
             print(f"  not POI-runnable: {method}: {reason}")
+        for method, note in ADAPTATION_CH4.items():
+            print(f"  adapted: {method}: {note}")
 
 
 def run_matches(path: Path, method: str, chapter: int) -> bool:
@@ -166,6 +186,7 @@ def main() -> int:
         "environment": environment,
         "methods": [],
         "excluded_methods": UNAVAILABLE_CH4 if args.chapter == 4 else {},
+        "adaptation_notes": ADAPTATION_CH4 if args.chapter == 4 else {},
         "formal_run": args.profile == "full",
     }
     for method in methods:
