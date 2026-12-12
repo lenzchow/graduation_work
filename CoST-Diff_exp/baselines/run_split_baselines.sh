@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PYTHON_BIN="${PYTHON_BIN:-python}"
-BASELINES="${BASELINES:-ertpp trajsynvae mirage}"
+BASELINES="${BASELINES:-ertpp trajsynvae mirage markov timegeo hawkes}"
 OPERATORS="${OPERATORS:-operator0 operator1 operator3}"
 DEVICE="${DEVICE:-}"
 
@@ -39,8 +39,25 @@ for operator in $OPERATORS; do
                 echo "== $operator / MIRAGE: train, generate, evaluate =="
                 PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/run_mirage.py" "${args[@]}"
                 ;;
+            markov)
+                echo "== $operator / CoST-Diff Markov: fit, generate, evaluate =="
+                PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/markov/run_markov.py" \
+                    --operator "$operator" --seed "${SEED:-42}"
+                ;;
+            timegeo)
+                echo "== $operator / CoST-Diff TimeGeo: fit, generate, evaluate =="
+                PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/timegeo/run_timegeo.py" \
+                    --operator "$operator" --seed "${SEED:-42}"
+                ;;
+            hawkes)
+                echo "== $operator / CoST-Diff Hawkes: fit, generate, evaluate =="
+                PYTHONUNBUFFERED=1 "$PYTHON_BIN" "$ROOT/CoST-Diff_exp/baselines/hawkes/run_hawkes.py" \
+                    --operator "$operator" --seed "${SEED:-42}" \
+                    --decay "${HAWKES_DECAY:-0.1}" \
+                    --branching-ratio "${HAWKES_BRANCHING_RATIO:-0.25}"
+                ;;
             *)
-                echo "Unsupported baseline '$baseline'. Choose ertpp, trajsynvae, or mirage." >&2
+                echo "Unsupported baseline '$baseline'. Choose ertpp, trajsynvae, mirage, markov, timegeo, or hawkes." >&2
                 exit 2
                 ;;
         esac
