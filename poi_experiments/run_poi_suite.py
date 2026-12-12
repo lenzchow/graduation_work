@@ -17,7 +17,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from evaluate_poi_release import evaluate
+from evaluate_poi_quality import evaluate as evaluate_quality
+from evaluate_poi_release import evaluate as evaluate_privacy
 from poi_data import load_prepared
 
 
@@ -184,25 +185,46 @@ def main() -> int:
             if not new_dirs:
                 raise RuntimeError("training/generation exited successfully but created no canonical generated.jsonl")
             run_dir = max(new_dirs, key=lambda path: path.stat().st_mtime)
-            metrics_dir = run_dir / "evaluation"
-            metrics = evaluate(args.data, run_dir, args.chapter, metrics_dir)
+            quality_dir = run_dir / "utility_evaluation"
+            quality = evaluate_quality(args.data, run_dir, args.chapter, quality_dir)
+            privacy_dir = run_dir / "privacy_evaluation"
+            privacy = None
+            privacy_error = None
+            try:
+                privacy = evaluate_privacy(args.data, run_dir, args.chapter, privacy_dir)
+            except Exception as exc:
+                privacy_error = str(exc)
+            condition_status = privacy["condition_source_association"]["status"] if privacy else "failed"
+            privacy_complete = privacy is not None and condition_status in ("computed", "not_applicable")
             item = {
                 "method": method,
-                "status": "passed",
+                "status": "passed" if privacy_complete else "partial",
                 "command": command,
                 "run_directory": str(run_dir.resolve()),
-                "generated_sequences": metrics["data_counts"]["generated_sequences"],
-                "mia_roc_auc": metrics["black_box_membership_probe"]["roc_auc"],
-                "temporal_status": metrics["temporal_exposure"]["status"],
-                "condition_source_status": metrics["condition_source_association"]["status"],
-                "metrics_json": str((metrics_dir / "metrics.json").resolve()),
-                "metrics_csv": str((metrics_dir / "metrics.csv").resolve()),
-                "metric_result_csv": metrics["metric_result_csv"],
+                "generated_sequences": quality["generated_sequences"],
+                "utility_metrics": quality["metrics"],
+                "utility_metrics_json": str((quality_dir / "metrics.json").resolve()),
+                "utility_metrics_csv": str((quality_dir / "metrics.csv").resolve()),
+                "metric_result_csv": quality["metric_result_csv"],
+                "privacy_status": "computed" if privacy is not None else "failed",
+                "privacy_error": privacy_error,
+                "mia_roc_auc": privacy["black_box_membership_probe"]["roc_auc"] if privacy else None,
+                "temporal_status": privacy["temporal_exposure"]["status"] if privacy else "failed",
+                "condition_source_status": condition_status,
+                "condition_source_length_mismatches": privacy["condition_source_association"].get("length_mismatch_pairs") if privacy else None,
+                "privacy_metrics_json": str((privacy_dir / "metrics.json").resolve()) if privacy else None,
+                "privacy_metrics_csv": str((privacy_dir / "metrics.csv").resolve()) if privacy else None,
+                "privacy_risk_result_csv": privacy["privacy_risk_result_csv"] if privacy else None,
                 "log": str(log_path.resolve()),
                 "elapsed_seconds": round(time.monotonic() - started, 2),
             }
-            print(f"PASS {method}: generated={item['generated_sequences']} MIA-AUC={item['mia_roc_auc']} "
-                  f"time={item['temporal_status']} condition-source={item['condition_source_status']}")
+            status = "PASS" if item["status"] == "passed" else "PARTIAL"
+            print(f"{status} {method}: generated={item['generated_sequences']} "
+                  f"quality DailyLoc-JSD={quality['metrics']['DailyLoc_JSD']:.6f} "
+                  f"privacy={item['privacy_status']} MIA-AUC={item['mia_roc_auc']} "
+                  f"condition-source={condition_status}")
+            if privacy_error:
+                print(f"  privacy evaluation error: {privacy_error}")
         except Exception as exc:
             item = {"method": method, "status": "failed", "command": command,
                     "log": str(log_path.resolve()), "error": str(exc),

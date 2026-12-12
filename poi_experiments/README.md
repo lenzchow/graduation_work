@@ -119,9 +119,9 @@ Markov、TimeGeo 和 Hawkes 是本适配中的 NumPy 统计模型，不使用 GP
 
 ## 统一训练、生成与指标入口
 
-`run_poi_suite.py` 会按章节选择相应的数据目录：第3章使用 `data/istanbul_daily/signaling`，第4章使用 `data/istanbul_daily/costdiff`。随后调用每个可运行方法的拟合／训练与生成入口，检查新生成的 `generated.jsonl`，再运行 `evaluate_poi_release.py`。每个方法单独保存日志和 `metrics.json`／`metrics.csv`；套件状态写入 `summary.json`。失败的方法会记录失败原因，其他方法仍继续执行。手动指定 `--data` 时，应传入该章节对应的目录。
+`run_poi_suite.py` 会按章节选择相应的数据目录：第3章使用 `data/istanbul_daily/signaling`，第4章使用 `data/istanbul_daily/costdiff`。每个方法完成拟合／训练和生成后，分别计算论文对应的生成质量指标与隐私风险指标，两类结果写入独立目录和 CSV。套件状态写入 `summary.json`。失败的方法会记录失败原因，其他方法仍继续执行。手动指定 `--data` 时，应传入该章节对应的目录。
 
-每次单项指标评估成功后，评估器还会按章节更新汇总表：第三章写入 `SignalingTraj_exp/SignalingTraj/results/metric_result.csv`，第四章写入 `CoST-Diff_exp/CoST-Diff/results/metric_result.csv`。路径由仓库根目录下的相对目录构造，不依赖服务器工作目录。每个评估运行占一行；重复评估同一运行会更新该行，不重复追加。CSV 中的 rate 列保留 `[0, 1]` 比例值，缺失指标留空，并通过对应的 `*_status`／`*_reason` 列标明不适用原因。汇总文件由 `.gitignore` 排除，服务器运行时生成，不会把本机烟雾结果提交到仓库。
+生成质量结果按章节写入 `SignalingTraj_exp/SignalingTraj/results/metric_result.csv` 或 `CoST-Diff_exp/CoST-Diff/results/metric_result.csv`。隐私风险结果另写入同目录的 `privacy_risk_result.csv`。两类指标不合并成一个分数。若服务器已有旧版把风险指标写入 `metric_result.csv` 的文件，首次写入质量结果时会将旧文件保留为 `privacy_risk_result.csv`；遇到同名文件冲突会停止写入，不覆盖数据。
 
 本地 CPU 小规模测试：
 
@@ -153,7 +153,11 @@ CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_suite.py --chapter 4 --pro
 
 ## 生成结果和指标适配
 
-所有适配器写出相同的 POI 事件记录：`poi_indices` 是训练集词表中的连续索引，`original_poi_ids` 是原始 POI ID；可用时，`arrival_minutes` 是 24 小时窗口起点后的分钟数，`inter_event_gaps_minutes` 是相邻签到事件的间隔。事件间隔不代表停留时长。评估器核对序列 ID、时间单位、单调性和数组长度，再计算精确重复、黑盒成员信号、空间近重复和稀有转移；时间暴露仅在方法生成了模型时间时计算，条件来源关联仅在输出保留实际条件轨迹索引时计算。
+所有适配器写出相同的 POI 事件记录：`poi_indices` 是训练集词表中的连续索引，`original_poi_ids` 是原始 POI ID；可用时，`arrival_minutes` 是 24 小时窗口起点后的分钟数，`inter_event_gaps_minutes` 是相邻签到事件的间隔。事件间隔不代表停留时长。
+
+`evaluate_poi_quality.py` 计算第三章的 DailyLoc、G-rank、I-rank、Arealoc，以及第四章的 DailyLoc、G-rank、Areacode、Move、Duration、Stay。Istanbul没有持久用户ID，因此I-rank按轨迹记录计算；空间区域指标使用由POI坐标构造的1 km网格；Move按相邻签到事件间隔计算并明确标为签到间隔指标；源数据不含停留时长，Duration和Stay留空并标记不适用。真实参照使用留出测试集，含训练词表外POI的测试轨迹不参与计算。
+
+`evaluate_poi_release.py` 独立计算精确重复、成员推断、空间近重复、稀有转移、时间暴露和条件来源关联。时间暴露仅在方法生成模型时间时计算；条件来源关联仅在输出保留实际条件轨迹索引时计算。
 
 SignalingTraj 只生成地点序列，因此其时间暴露为不适用。MoveSim 的 POI 适配器从训练数据抽样时间作为生成器输入条件，不把它当作模型生成的时间，因此时间暴露也为不适用。无条件基线没有真实条件来源配对，条件来源关联为不适用。MIA ROC-AUC 由训练成员和留出非成员的分数共同计算，不单独归属于留出集。
 

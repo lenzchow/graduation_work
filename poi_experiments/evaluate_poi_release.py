@@ -52,7 +52,7 @@ def metric_result_path(chapter: int) -> Path:
     }
     if chapter not in result_dirs:
         raise ValueError(f"Unsupported POI evaluation chapter: {chapter}")
-    return project_root / result_dirs[chapter] / "metric_result.csv"
+    return project_root / result_dirs[chapter] / "privacy_risk_result.csv"
 
 
 def _project_relative_path(value: str) -> str:
@@ -389,6 +389,7 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
             source_rows.append(row)
     if source_rows:
         source_exact, source_scores, strict_top1, tied_top1 = [], [], [], []
+        source_length_mismatches = 0
         for row in source_rows:
             source_index = int(row["source_sequence_index"])
             if not 0 <= source_index < len(data.train):
@@ -396,7 +397,8 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
             source = tuple(map(int, data.train[source_index]["poi_indices"]))
             query = tuple(map(int, row["poi_indices"]))
             if len(source) != len(query):
-                raise ValueError("Condition-source and generated trajectory lengths differ")
+                source_length_mismatches += 1
+                continue
             source_set = transitions(source)
             source_score = jaccard(transitions(query), source_set)
             decoys = [tuple(map(int, item["poi_indices"])) for i, item in enumerate(data.train)
@@ -410,15 +412,19 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
                 strict_top1.append(source_score > max(decoy_scores))
                 tied_top1.append(source_score >= max(decoy_scores))
         condition_source = {
-            "status": "computed",
+            "status": "computed" if source_length_mismatches == 0 else ("computed_partial" if source_scores else "not_computable"),
             "paired_samples": len(source_rows),
-            "exact_sequence_match_rate": sum(source_exact) / len(source_exact),
-            "mean_source_transition_jaccard": statistics.fmean(source_scores),
+            "scored_pairs": len(source_scores),
+            "length_mismatch_pairs": source_length_mismatches,
+            "exact_sequence_match_rate": sum(source_exact) / len(source_exact) if source_exact else None,
+            "mean_source_transition_jaccard": statistics.fmean(source_scores) if source_scores else None,
             "strict_top1_rate": sum(strict_top1) / len(strict_top1) if strict_top1 else None,
             "top1_or_tied_rate": sum(tied_top1) / len(tied_top1) if tied_top1 else None,
             "rankable_samples": len(strict_top1),
             "reference": "actual condition-source training record; decoys sampled from same-length training records",
         }
+        if source_length_mismatches:
+            condition_source["reason"] = "Generated and condition-source trajectories differ in length; mismatched pairs were excluded from source-association scores."
     else:
         condition_source = {"status": "not_applicable", "reason": "The generator did not receive or retain a paired condition-source record."}
 
@@ -471,7 +477,7 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
         ],
     }
     project_root = Path(__file__).resolve().parents[1]
-    report["metric_result_csv"] = metric_result_path(chapter).relative_to(project_root).as_posix()
+    report["privacy_risk_result_csv"] = metric_result_path(chapter).relative_to(project_root).as_posix()
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     flat_rows = []
@@ -504,7 +510,7 @@ def main() -> int:
                       "mia_auc": report["black_box_membership_probe"]["roc_auc"],
                       "metrics_json": str(output / "metrics.json"),
                       "metrics_csv": str(output / "metrics.csv"),
-                      "metric_result_csv": report["metric_result_csv"]}, ensure_ascii=False, indent=2))
+                      "privacy_risk_result_csv": report["privacy_risk_result_csv"]}, ensure_ascii=False, indent=2))
     return 0
 
 
