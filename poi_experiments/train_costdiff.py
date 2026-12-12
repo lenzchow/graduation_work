@@ -138,12 +138,10 @@ def main() -> None:
                 start_minute = float(source["times_minutes"][0])
                 event_times = [start_minute]
                 for gap in gaps[:-1]:
-                    remaining = 1440.0 - event_times[-1]
-                    if remaining <= 0:
+                    next_minute = event_times[-1] + max(float(gap), 0.0)
+                    if next_minute >= 1440.0:
                         break
-                    event_times.append(event_times[-1] + min(max(float(gap), 0.0), remaining))
-                    if event_times[-1] >= 1440.0:
-                        break
+                    event_times.append(next_minute)
                 sequence = [int(value) for value in sequence[:len(event_times)]]
                 if not sequence:
                     raise RuntimeError("CoST-Diff generation produced an empty trajectory")
