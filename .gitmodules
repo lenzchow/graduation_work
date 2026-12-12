@@ -7,6 +7,9 @@
 [submodule "poi_baselines/upstream/TrajSynVAE"]
 	path = poi_baselines/upstream/TrajSynVAE
 	url = https://github.com/tsinghua-fib-lab/TrajSynVAE.git
+[submodule "poi_baselines/upstream/Marionette"]
+	path = poi_baselines/upstream/Marionette
+	url = https://github.com/UM-Data-Intelligence-Lab/Marionette.git
 [submodule "CoST-Diff_exp/baselines/rmtpp"]
 	path = CoST-Diff_exp/baselines/rmtpp
 	url = https://github.com/musically-ut/tf_rmtpp.git

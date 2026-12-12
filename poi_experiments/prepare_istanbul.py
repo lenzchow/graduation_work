@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import zipfile
@@ -236,6 +237,8 @@ def main() -> None:
 
     train_records = convert(original_train, "train")
     test_records = convert(original_test, "test")
+    if len(train_records) != len(original_train) or len(test_records) != len(original_test):
+        raise RuntimeError("Preprocessing must preserve every source sequence")
     edge_counts = Counter()
     for row in train_records:
         ids = row["poi_indices"]
@@ -256,6 +259,16 @@ def main() -> None:
     output.mkdir(parents=True, exist_ok=True)
     write_jsonl(output / "train.jsonl", train_records)
     write_jsonl(output / "test.jsonl", test_records)
+    (output / "poi_index_mapping.json").write_text(json.dumps({
+        "index_base": 0,
+        "poi_to_index": {str(poi): index for index, poi in enumerate(train_pois)},
+        "index_to_poi": train_pois,
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with (output / "poi_transition_edges.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("source_index", "target_index", "transition_count"))
+        writer.writerows((source, target, count)
+                         for (source, target), count in sorted(edge_counts.items()))
     np.savez_compressed(output / "poi_arrays.npz", embeddings=embeddings, transition=transition,
                         node_features=attrs, coords=coords, category_ids=category_ids, grid_ids=grid_ids)
     torch.save(model.state_dict(), output / "vgae.pt")
@@ -270,6 +283,13 @@ def main() -> None:
         "timezone_claim": "dataset arrival_times are hours within a day; no timezone/date field is retained",
         "event_semantics": "inter-check-in time gaps; dwell duration is unavailable and is not inferred",
         "vocabulary_policy": "POIs observed in the training split only; test-only POIs are encoded as -1 and excluded from model inputs",
+        "sequence_policy": "preserve every source sequence; no trajectory deduplication or length filtering",
+        "sequence_counts": {"train_input": len(original_train), "train_output": len(train_records),
+                            "test_input": len(original_test), "test_output": len(test_records)},
+        "artifacts": {"poi_index_mapping": "poi_index_mapping.json",
+                      "training_transition_edge_list": "poi_transition_edges.csv",
+                      "transition_matrix_and_node_features": "poi_arrays.npz",
+                      "node_embedding_checkpoint": "vgae.pt"},
         "poi_ids": train_pois,
         "category_values": category_values,
         "category_count": len(category_values),

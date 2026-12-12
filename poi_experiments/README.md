@@ -6,6 +6,8 @@
 
 选用 Marionette V1.0.0 的 Istanbul 24 小时签到序列。该包实际包含 `Istanbul_train.pkl`、`Istanbul_test.pkl`、POI 坐标、POI 类别、日内签到时间和星期条件；来源包未提供持久用户 ID、精确日历日期、时区或停留时长。`arrival_times` 是日内小时数，转换后为分钟。事件间隔只表示相邻签到的时间差。
 
+官方代码以 Git 子模块固定在 `poi_baselines/upstream/Marionette`，版本为 V1.0.0。上游 `evaluations/preprocessing.py` 是面向下游推荐评测的数据转换，会跳过签到数不超过 1 的序列；轨迹生成预处理不调用该脚本。上游仓库未声明单独的软件许可证，因此项目只保存子模块引用，不复制其源码或签到数据到本仓库。拉取后执行 `git submodule update --init -- poi_baselines/upstream/Marionette` 获取上游文件。
+
 以原始 train/test 划分为准，不施加地点频次、地理范围或轨迹长度过滤。训练 POI 词表只由训练集建立。测试集中训练未见 POI 映射为 `-1`，不进入模型输入。节点特征包含训练侧 POI 身份向量、标准化坐标、类别 one-hot、训练访问次数和 1 km 网格坐标；有向转移图只从训练轨迹构造，VGAE 只在该图及训练节点特征上拟合。
 
 Istanbul 在本地实读的 train/test 分别为 7,160/4,789 条、44,414/29,666 次签到，平均长度为 6.20/6.19。训练词表 3,445 个 POI；测试侧有 20 个训练未见 POI、107 次签到，占测试签到 0.36%。GeoGen `gw-sto` 也可获得，但按固定日窗切分后平均每个非空窗约 2.41/2.10 次签到，测试窗含训练未见地点事件约 27.1%；改用七日窗则要重定义 CoST-Diff 的日内时间条件。故共用实验选 Istanbul 日窗。窗口固定为 24 小时，不要求签到覆盖全天或每条轨迹的首末签到间隔为 24 小时。
@@ -14,7 +16,7 @@ Istanbul 包内没有独立 LICENSE 文件。实验输出和转换数据均不�
 
 ## 代码和任务适配
 
-- `prepare_istanbul.py` 读取 Marionette 发布的 PyTorch 序列化 `.pkl`，保留 train/test 划分，生成训练集词表、VGAE 节点嵌入、转移矩阵及 JSONL 轨迹。
+- `prepare_istanbul.py` 读取上游 `data/Istanbul` 中的 PyTorch 序列化 `.pkl`，保留 train/test 划分和全部轨迹记录，不做轨迹去重或长度筛选；POI ID 索引表写入 `poi_index_mapping.json`，训练集转移边表写入 `poi_transition_edges.csv`，VGAE 节点嵌入、节点特征和转移矩阵写入 `poi_arrays.npz`，模型参数写入 `vgae.pt`。
 - `train_signaling.py` 调用第三章 SignalingTraj 扩散生成核心，输出 POI 访问序列。该核心不生成时间，本流程不伪造生成时间。
 - `train_costdiff.py` 调用第四章 CoST-Diff 扩散核心。起点位置、起始分钟、星期和逐事件时段取自对应训练条件记录；条件来源索引随生成样本一并保存。模型的间隔量是签到事件间隔，不是停留时长。
 - 第三章基线为 Markov、TimeGeo、MoveSim。TimeGeo 使用 SignalingTraj 仓库的 10 分钟时隙实现；连续未变化时隙合并为位置变化事件。本轮4条烟雾样本压缩后为1–3个位置事件，正式比较时应保留并报告这一输出特征，不强行补长。MoveSim 保留注意力生成器、时间嵌入、转移／空间矩阵和对抗训练；由于 Istanbul 训练轨迹中位长度为 5，POI 适配将判别器卷积核限制为 1–5，并用长度 5 的训练片段，改变了原实现的 48 步上下文尺度。MoveSim 生成的是位置序列；输出时间仅作为其时间条件采样，不能作为其时间生成结果报告。
@@ -30,8 +32,9 @@ Istanbul 包内没有独立 LICENSE 文件。实验输出和转换数据均不�
 准备数据（把路径改为本地 Marionette V1.0.0 解压目录或 ZIP）：
 
 ```bash
+git submodule update --init -- poi_baselines/upstream/Marionette
 python poi_experiments/prepare_istanbul.py \
-  --source /path/to/Marionette-V1.0.0.zip \
+  --source poi_baselines/upstream/Marionette/data/Istanbul \
   --trust-pickle-source \
   --vgae-epochs 10 --embedding-dim 64 \
   --output poi_experiments/data/istanbul_daily
@@ -70,8 +73,9 @@ python poi_experiments/run_mirage.py --epochs 1 --vae-epochs 1 --batch-size 4 --
 先在 CPU 上准备数据，避免 VGAE 预处理占用两张训练卡：
 
 ```bash
+git submodule update --init -- poi_baselines/upstream/Marionette
 python poi_experiments/prepare_istanbul.py \
-  --source /path/to/Marionette-V1.0.0.zip \
+  --source poi_baselines/upstream/Marionette/data/Istanbul \
   --trust-pickle-source --vgae-epochs 10 --embedding-dim 64 --device cpu \
   --output poi_experiments/data/istanbul_daily
 ```
