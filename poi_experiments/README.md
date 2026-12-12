@@ -21,7 +21,7 @@ Istanbul 包内没有独立 LICENSE 文件。实验输出和转换数据均不�
 - `train_costdiff.py` 调用第四章 CoST-Diff 扩散核心。起点位置、起始分钟、星期和逐事件时段取自对应训练条件记录；条件来源索引随生成样本一并保存。模型的间隔量是签到事件间隔，不是停留时长。
 - 第三章基线为 Markov、TimeGeo、MoveSim。TimeGeo 使用 SignalingTraj 仓库的 10 分钟时隙实现；连续未变化时隙合并为位置变化事件。本轮4条烟雾样本压缩后为1–3个位置事件，正式比较时应保留并报告这一输出特征，不强行补长。MoveSim 保留注意力生成器、时间嵌入、转移／空间矩阵和对抗训练；由于 Istanbul 训练轨迹中位长度为 5，POI 适配将判别器卷积核限制为 1–5，并用长度 5 的训练片段，改变了原实现的 48 步上下文尺度。MoveSim 生成的是位置序列；输出时间仅作为其时间条件采样，不能作为其时间生成结果报告。
 - 第四章可运行基线为 Markov、TimeGeo、Hawkes、ERTPP、TrajSynVAE 和 MIRAGE。Hawkes 为本分支独立实现，结果应标为对应实现，不称官方代码复现。Istanbul 无持久用户 ID，TrajSynVAE 的烟雾验证将所有记录放在一个共享 cohort token 下，未检验用户偏好差异；MIRAGE 使用训练轨迹索引作为序列条件。
-- 第四章另有三种明确标注的 POI 适配：`run_rmtpp_poi.py` 依照仓库 RMTPP 的时点过程似然在 PyTorch 中训练并增加生成采样；它不是原 TensorFlow 实现的复现实验。`run_diff_rntraj_poi.py` 保留仓库扩散去噪网络并将道路段替换为训练集 POI 转移图，是 POI 图适配。`run_cola_poi.py` 使用仓库 Transformer 做单城 POI 序列建模，不包含 COLA 的跨城元学习机制。三项结果按适配方法报告，不称为原论文设置的复现。
+- 第四章另有三种明确标注的 POI 适配：`run_rmtpp_poi.py` 依照仓库 RMTPP 的时点过程似然在 PyTorch 中训练并增加生成采样；它不是原 TensorFlow 实现的复现实验。`run_diff_rntraj_poi.py` 保留仓库扩散去噪网络并将道路段替换为训练集 POI 转移图，仅生成空间序列，对齐表4.2中 Diff-RNTraj 不报告时间指标的口径。`run_cola_poi.py` 使用仓库 Transformer 做单城 POI 序列建模，不包含 COLA 的跨城元学习机制，也仅生成空间序列。三项结果按适配方法报告，不称为原论文设置的复现。
 
 ## 环境
 
@@ -157,7 +157,7 @@ CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_suite.py --chapter 4 --pro
 
 所有适配器写出相同的 POI 事件记录：`poi_indices` 是训练集词表中的连续索引，`original_poi_ids` 是原始 POI ID；可用时，`arrival_minutes` 是 24 小时窗口起点后的分钟数，`inter_event_gaps_minutes` 是相邻签到事件的间隔。事件间隔不代表停留时长。
 
-`evaluate_poi_quality.py` 计算第三章的 DailyLoc、G-rank、I-rank、Arealoc，以及第四章的 DailyLoc、G-rank、Areacode、Move、Duration、Stay。Istanbul没有持久用户ID，因此I-rank按轨迹记录计算；空间区域指标使用由POI坐标构造的1 km网格；Move按相邻签到事件间隔计算；Duration按每条轨迹首末签到的活动跨度计算。没有生成事件时间的方法，其 Move 和 Duration 标为 N/A；源数据不含停留时长，因此 Stay 标为 N/A。越过 24 小时边界时，保留边界内事件，并同步截断对应的 POI 后缀，不压缩签到间隔。真实参照使用留出测试集，含训练词表外POI的测试轨迹不参与计算。
+`evaluate_poi_quality.py` 计算第三章的 DailyLoc、G-rank、I-rank、Arealoc，以及第四章的 DailyLoc、G-rank、Areacode、Duration、Move、Stay。Istanbul没有持久用户ID，因此I-rank按轨迹记录计算；空间区域指标使用由POI坐标构造的1 km网格。Move按生成与真实轨迹中的相邻签到事件间隔计算。表4.2将Duration定义为相邻访问间的停留时间；Istanbul数据只有签到到达事件，没有离开时间或停留时长标注，因此Duration和Stay均为N/A，不以签到间隔或整条轨迹的首末签到跨度代替停留时间。COLA和Diff-RNTraj不生成时间，故三项时间指标均为N/A，其空间指标仍正常计算。越过24小时边界时，保留边界内事件，并同步截断对应的POI后缀，不压缩签到间隔。真实参照使用留出测试集，含训练词表外POI的测试轨迹不参与计算。
 
 `evaluate_poi_release.py` 独立计算精确重复、成员推断、空间近重复、稀有转移、时间暴露和条件来源关联。时间暴露仅在方法生成模型时间时计算；条件来源关联仅在输出保留实际条件轨迹索引时计算。
 
@@ -176,6 +176,6 @@ Marionette 数据包使用 Python pickle 序列化。预处理器要求显式传
 | Markov、TimeGeo、Hawkes | NumPy | CPU |
 | POI 预处理与统一指标 | PyTorch、NumPy；指标脚本只需要 NumPy | 预处理可 CPU；指标建议 CPU |
 
-当前已接入第三章 SignalingTraj、Markov、MoveSim、TimeGeo，以及第四章 CoST-Diff、ERTPP、TrajSynVAE、MIRAGE、Markov、TimeGeo、Hawkes、RMTPP（PyTorch 采样适配）、Diff-RNTraj（POI 图适配）和 COLA（单城序列适配）。后面三项不是原论文完整实验设置：Diff-RNTraj 未使用道路段和道路专属约束；单城 COLA 不进行跨城元学习。运行报告及论文分析应使用这些适配名称与边界。
+当前已接入第三章 SignalingTraj、Markov、MoveSim、TimeGeo，以及第四章 CoST-Diff、ERTPP、TrajSynVAE、MIRAGE、Markov、TimeGeo、Hawkes、RMTPP（PyTorch采样适配）、Diff-RNTraj（POI图空间生成适配）和COLA（单城空间序列适配）。Diff-RNTraj未使用道路段和道路专属约束，COLA不进行跨城元学习；两者不生成时间。运行报告及论文分析应使用这些适配名称与边界。
 
 服务器环境检查和逐方法小规模训练／生成／指标计算尚需在拉取本提交后执行。本 README 中的正式运行命令是后续运行入口，不代表全量实验已经完成。

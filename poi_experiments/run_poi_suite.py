@@ -32,9 +32,10 @@ CHAPTER_METHODS = {
 UNAVAILABLE_CH4 = {}
 ADAPTATION_CH4 = {
     "rmtpp": "PyTorch adaptation of the checked-in RMTPP mark/time likelihood with generative sampling",
-    "diff_rntraj": "POI-node diffusion adaptation; road-specific features and loss are not included",
-    "cola": "single-city POI sequence adaptation; cross-city meta-learning is not evaluated",
+    "diff_rntraj": "spatial-only POI-node diffusion adaptation; road-specific features and loss are not included",
+    "cola": "spatial-only single-city POI sequence adaptation; cross-city meta-learning is not evaluated",
 }
+SPATIAL_ONLY_CH4 = ("diff_rntraj", "cola")
 
 
 def build_command(method: str, chapter: int, profile: str, data_dir: Path,
@@ -126,6 +127,7 @@ def list_methods(chapter: int) -> None:
             print(f"  not POI-runnable: {method}: {reason}")
         for method, note in ADAPTATION_CH4.items():
             print(f"  adapted: {method}: {note}")
+        print("  spatial-only: " + ", ".join(SPATIAL_ONLY_CH4))
 
 
 def run_matches(path: Path, method: str, chapter: int) -> bool:
@@ -187,6 +189,7 @@ def main() -> int:
         "methods": [],
         "excluded_methods": UNAVAILABLE_CH4 if args.chapter == 4 else {},
         "adaptation_notes": ADAPTATION_CH4 if args.chapter == 4 else {},
+        "spatial_only_methods": list(SPATIAL_ONLY_CH4) if args.chapter == 4 else [],
         "formal_run": args.profile == "full",
     }
     for method in methods:

@@ -141,18 +141,6 @@ def interevent_profile(rows: list[dict], bins: int = 144) -> np.ndarray | None:
     return np.histogram(np.asarray(gaps), bins=bins, range=(0.0, 1440.0))[0].astype(np.float64)
 
 
-def active_duration_profile(rows: list[dict]) -> np.ndarray | None:
-    spans = []
-    for row in rows:
-        times = row.get("arrival_minutes", row.get("times_minutes"))
-        if times is None:
-            return None
-        numeric = np.asarray(times, dtype=np.float64)
-        if numeric.size >= 2:
-            spans.append((float(numeric.max()) - float(numeric.min())) / 60.0)
-    return np.asarray(spans, dtype=np.float64) if spans else None
-
-
 def project_relative(path: Path) -> str:
     root = Path(__file__).resolve().parents[1]
     try:
@@ -244,6 +232,12 @@ def upsert_result(path: Path, chapter: int, row: dict) -> None:
 def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | None = None) -> dict:
     data = load_prepared(data_dir)
     generated_rows, metadata = read_rows(run_dir, len(data.poi_ids))
+    time_metric_applicable = bool(metadata.get(
+        "time_metric_applicable",
+        all(row.get("arrival_minutes") is not None for row in generated_rows),
+    ))
+    if time_metric_applicable and not all(row.get("arrival_minutes") is not None for row in generated_rows):
+        raise ValueError("run metadata declares temporal output, but one or more generated trajectories lack arrival_minutes")
     reference_rows, skipped_oov = valid_reference(data.test, len(data.poi_ids))
     if not reference_rows:
         raise ValueError("No test trajectories remain after excluding trajectories containing POIs unseen in training")
@@ -265,29 +259,17 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
                  "Arealoc uses the derived 1-km POI grid because administrative area codes are unavailable.",
                  "Chapter 3 has no temporal quality metric."]
     else:
-        time_metric_applicable = bool(metadata.get(
-            "time_metric_applicable",
-            all(row.get("arrival_minutes") is not None for row in generated_rows),
-        ))
         real_move = interevent_profile(reference_rows) if time_metric_applicable else None
         generated_move = interevent_profile(generated_rows) if time_metric_applicable else None
         move_jsd = jsd(real_move, generated_move) if real_move is not None and generated_move is not None else None
-        real_duration = active_duration_profile(reference_rows) if time_metric_applicable else None
-        generated_duration = active_duration_profile(generated_rows) if time_metric_applicable else None
-        if real_duration is not None and generated_duration is not None:
-            duration_upper = max(float(real_duration.max()), float(generated_duration.max()))
-            duration_jsd = histogram_jsd(real_duration, generated_duration, 50, 0.0,
-                                         duration_upper if duration_upper > 0 else 1.0)
-        else:
-            duration_jsd = None
+        duration_jsd = None
         stay_mse = None
         notes = ["I-rank is computed per trajectory; the source data has no persistent user ID.",
                  "Areacode uses the derived 1-km POI grid because administrative area codes are unavailable.",
                  "Move is evaluated as the JSD of check-in inter-event intervals; these are not dwell or physical travel durations.",
-                 "Duration is the first-to-last check-in active span per trajectory, measured in hours.",
-                 "Stay is unavailable because the source has no dwell-time observations."]
+                 "Duration and Stay require dwell-time observations; the Istanbul check-in records contain arrival events but no dwell-time annotations."]
         if not time_metric_applicable:
-            notes.append("This method does not generate event times; Move and Duration are not applicable.")
+            notes.append("This method does not generate event times; all temporal quality metrics are not applicable.")
 
     report = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -312,7 +294,7 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
         "rank_scope": "top 100 rank-frequency profiles",
         "g_rank_histogram_upper_bound": global_bin_upper,
         "spatial_area_resolution": "1-km derived grid",
-        "time_semantics": "Duration is the first-to-last check-in span; Move uses inter-check-in gaps; neither is dwell duration",
+        "time_semantics": "Move uses inter-check-in intervals; Duration and Stay require dwell-time observations unavailable in this dataset",
         "run_directory": str(run_dir.resolve()),
     }
     output_dir = output_dir or (run_dir / "utility_evaluation")

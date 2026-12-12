@@ -35,13 +35,9 @@ def safe_residual_forward(self, x: torch.Tensor, diffusion_step_embed: torch.Ten
 
 def training_tensor(rows: list[dict], embeddings: torch.Tensor, device: torch.device) -> torch.Tensor:
     samples = []
-    scale = float(np.log1p(1440.0))
     for row in rows:
         ids = torch.as_tensor(row["poi_indices"], dtype=torch.long, device=device)
-        gaps = np.diff(np.asarray(row["times_minutes"], dtype=np.float32))
-        normalized_gaps = np.log1p(np.maximum(gaps, 0.0)) / scale
-        time_channel = torch.as_tensor(np.r_[0.0, normalized_gaps], dtype=torch.float32, device=device)
-        samples.append(torch.cat((embeddings[ids], time_channel[:, None]), dim=1))
+        samples.append(embeddings[ids])
     return torch.stack(samples)
 
 
@@ -63,10 +59,10 @@ def reverse_sample(net, betas: torch.Tensor, batch_size: int, length: int, featu
     return x
 
 
-def decode(sample: torch.Tensor, data, start_minute: float) -> tuple[list[int], list[float]]:
+def decode(sample: torch.Tensor, data) -> list[int]:
     embeddings = torch.as_tensor(data.embeddings, dtype=torch.float32, device=sample.device)
     route: list[int] = []
-    for step, vector in enumerate(sample[:, :-1]):
+    for step, vector in enumerate(sample):
         if step and data.transition[route[-1]].sum() > 0:
             candidates = np.flatnonzero(data.transition[route[-1]] > 0)
         else:
@@ -74,14 +70,7 @@ def decode(sample: torch.Tensor, data, start_minute: float) -> tuple[list[int], 
         candidate_tensor = torch.as_tensor(candidates, dtype=torch.long, device=sample.device)
         scores = F.normalize(embeddings[candidate_tensor], dim=-1) @ F.normalize(vector, dim=-1)
         route.append(int(candidate_tensor[scores.argmax()].item()))
-
-    log_scale = float(np.log1p(1440.0))
-    normalized_gaps = sample[1:, -1].clamp(0.0, 1.0).cpu().numpy()
-    gaps = np.expm1(normalized_gaps * log_scale)
-    clock = [float(start_minute)]
-    for gap in gaps:
-        clock.append(clock[-1] + float(gap))
-    return route, clock
+    return route
 
 
 def main() -> None:
@@ -106,7 +95,7 @@ def main() -> None:
     torch.set_num_threads(min(torch.get_num_threads(), 4))
     Residual_block.forward = safe_residual_forward
     embeddings = torch.as_tensor(data.embeddings, dtype=torch.float32, device=device)
-    feature_dim = int(embeddings.shape[1]) + 1
+    feature_dim = int(embeddings.shape[1])
     model = diff_CSDI(channels=32, inputdim=feature_dim, num_steps=args.diffusion_steps,
                       embedding_dim=64, pre_dim=feature_dim - 1, rdcl=2).to(device)
     betas = torch.linspace(1e-4, 0.02, args.diffusion_steps, device=device)
@@ -136,19 +125,16 @@ def main() -> None:
         history.append(float(np.mean(losses)))
         print(f"epoch={epoch}/{args.epochs} noise_mse={history[-1]:.5f}", flush=True)
 
-    rng = np.random.default_rng(args.seed)
     torch_generator = torch.Generator(device=device).manual_seed(args.seed)
     lengths = sample_target_lengths(rows, args.generate, args.seed)
-    starts = np.asarray([row["times_minutes"][0] for row in rows], dtype=np.float64)
     routes: list[list[int] | None] = [None] * len(lengths)
-    clocks: list[list[float] | None] = [None] * len(lengths)
     for length in sorted(set(lengths)):
         indices = [index for index, value in enumerate(lengths) if value == length]
         for start in range(0, len(indices), args.batch_size):
             selected = indices[start:start + args.batch_size]
             samples = reverse_sample(model, betas, len(selected), length, feature_dim, device, torch_generator)
             for index, sample in zip(selected, samples):
-                routes[index], clocks[index] = decode(sample, data, float(rng.choice(starts)))
+                routes[index] = decode(sample, data)
 
     run_dir = Path(__file__).resolve().parent / "runs" / f"ch4_diff_rntraj_poi_istanbul_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -158,10 +144,13 @@ def main() -> None:
         "implementation": "POI adaptation using the checked-in Diff-RNTraj diffusion denoiser; road segments replaced with POI nodes",
         "epochs": args.epochs, "train_trajectories_seen": len(rows), "noise_mse_by_epoch": history,
         "graph_handling": "train-only directed POI transition graph constrains nearest-embedding decoding",
-        "time_semantics": "sampled log-scaled inter-check-in intervals; out-of-window suffixes are truncated with matching POIs",
+        "temporal_output": False,
+        "time_semantics": "not generated; this adaptation models spatial POI sequences only",
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    save_generated(data, run_dir, routes, clocks, model="diff_rntraj", chapter=4, seed=args.seed,
-                   notes={"adaptation": "POI graph; original road-network inputs and road-specific loss are not used"})
+    save_generated(data, run_dir, routes, None, model="diff_rntraj", chapter=4, seed=args.seed,
+                   notes={"adaptation": "spatial-only POI graph; original road-network inputs and road-specific loss are not used"},
+                   time_metric_applicable=False,
+                   time_metric_note="Diff-RNTraj is evaluated on spatial metrics only, matching the Chapter 4 comparison table.")
     print(f"Diff-RNTraj POI adaptation: trained {len(rows)} trajectories; generated {len(routes)} -> {run_dir}", flush=True)
 
 
