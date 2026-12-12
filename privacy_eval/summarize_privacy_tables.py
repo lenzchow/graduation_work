@@ -11,6 +11,7 @@ import shutil
 from pathlib import Path
 
 OPERATORS = ("operator0", "operator1", "operator3")
+TABLE_GROUPS = (*OPERATORS, "Marionette Istanbul")
 FAMILIES = {
     "cost": {
         "directory": "CoST-Diff_exp",
@@ -71,6 +72,9 @@ def report_type(report: dict) -> str | None:
 
 
 def operator_for(path: Path, report: dict) -> str | None:
+    table_group = report.get("table_group")
+    if table_group in TABLE_GROUPS:
+        return table_group
     operator = report.get("operator")
     if operator in OPERATORS:
         return operator
@@ -79,6 +83,9 @@ def operator_for(path: Path, report: dict) -> str | None:
 
 
 def method_for(path: Path, report: dict, family: str) -> str | None:
+    table_method = report.get("table_method")
+    if isinstance(table_method, str) and table_method:
+        return table_method
     match = re.search(r"_(operator[013])(?:_|$)", path.stem)
     if match:
         prefix = path.stem[:match.start()]
@@ -157,6 +164,8 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
             return "不适用（SignalingTraj生成结果不含时间）"
         if not temporal:
             return "待评估"
+        if temporal.get("status") == "not_applicable":
+            return f"不适用（{temporal.get('table_note', '该方法未生成模型时间')}）"
         train = temporal.get("training_reference", {})
         holdout = temporal.get("holdout_reference", {})
         base = (
@@ -170,6 +179,8 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
         return f"{base}；阈值敏感性（训练/留出） {sweep}" if sweep else base
 
     if metric == "joint_spatiotemporal":
+        if operator == "Marionette Istanbul":
+            return "不适用（本次评估未计算联合时空近重复）"
         if not joint:
             return "待评估"
         train = joint.get("training_reference", {})
@@ -217,6 +228,8 @@ def metric_value(metric: str, method: str, operator: str, family: str, reports: 
 
 
 def report_matches_family(report: dict, method: str, family: str) -> bool:
+    if report.get("table_family") == family:
+        return True
     if report.get("model") == family:
         return True
     return method == family or method.startswith("baseline_")
@@ -242,7 +255,7 @@ def collect_reports(root: Path, family: str, result_dir: Path) -> dict:
             kind = report_type(report)
             operator = operator_for(path, report)
             method = method_for(path, report, family)
-            if kind is None or operator not in OPERATORS or not method:
+            if kind is None or operator not in TABLE_GROUPS or not method:
                 continue
             if not report_matches_family(report, method, family):
                 continue
@@ -278,7 +291,7 @@ def build_table(root: Path, family: str) -> tuple[Path, Path, Path, int]:
         row = [config["label"] if method == family else (
             "Baseline（待评估）" if method == "Baseline（待评估）" else method.removeprefix("baseline_").replace("_", " ")
         )]
-        for operator in OPERATORS:
+        for operator in TABLE_GROUPS:
             for metric in metrics:
                 row.append(metric_value(metric, method, operator, family, reports))
         output_rows.append(row)
@@ -286,7 +299,7 @@ def build_table(root: Path, family: str) -> tuple[Path, Path, Path, int]:
     # CSV uses two header rows to preserve the operator > metric hierarchy.
     first_header = ["模型/方法"]
     second_header = [""]
-    for operator in OPERATORS:
+    for operator in TABLE_GROUPS:
         first_header.extend([operator] + [""] * (len(metrics) - 1))
         second_header.extend(METRIC_LABELS[metric] for metric in metrics)
 
@@ -302,16 +315,16 @@ def build_table(root: Path, family: str) -> tuple[Path, Path, Path, int]:
     html = [
         f'# {config["label"]} 隐私风险评估汇总',
         "",
-        "列按“运营商—评估指标”两层组织；“待评估”表示尚无对应报告。指标是经验性风险检查，不构成形式化隐私保证。",
+        "列按“数据集／运营商—评估指标”两层组织；“待评估”表示尚无对应报告。指标是经验性风险检查，不构成形式化隐私保证。",
         "",
         "<table>",
         "<thead>",
         "<tr><th rowspan=\"2\">模型/方法</th>",
     ]
-    for operator in OPERATORS:
+    for operator in TABLE_GROUPS:
         html.append(f'<th colspan="{len(metrics)}">{operator}</th>')
     html.extend(["</tr>", "<tr>"])
-    for _operator in OPERATORS:
+    for _operator in TABLE_GROUPS:
         html.extend(f"<th>{METRIC_LABELS[metric]}</th>" for metric in metrics)
     html.extend(["</tr>", "</thead>", "<tbody>"])
     for row in output_rows:

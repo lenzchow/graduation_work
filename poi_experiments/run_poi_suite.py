@@ -214,15 +214,21 @@ def main() -> int:
                 "condition_source_length_mismatches": privacy["condition_source_association"].get("length_mismatch_pairs") if privacy else None,
                 "privacy_metrics_json": str((privacy_dir / "metrics.json").resolve()) if privacy else None,
                 "privacy_metrics_csv": str((privacy_dir / "metrics.csv").resolve()) if privacy else None,
-                "privacy_risk_result_csv": privacy["privacy_risk_result_csv"] if privacy else None,
+                "privacy_table_csv": privacy["privacy_table_csv"] if privacy else None,
                 "log": str(log_path.resolve()),
                 "elapsed_seconds": round(time.monotonic() - started, 2),
             }
             status = "PASS" if item["status"] == "passed" else "PARTIAL"
+            quality_text = ", ".join(
+                f"{name}={value if value is not None else 'N/A'}"
+                for name, value in quality["metrics"].items()
+            )
             print(f"{status} {method}: generated={item['generated_sequences']} "
-                  f"quality DailyLoc-JSD={quality['metrics']['DailyLoc_JSD']:.6f} "
+                  f"quality [{quality_text}] "
                   f"privacy={item['privacy_status']} MIA-AUC={item['mia_roc_auc']} "
-                  f"condition-source={condition_status}")
+                  f"condition-source={condition_status} "
+                  f"quality-csv={item['metric_result_csv']} "
+                  f"privacy-table={item['privacy_table_csv']}")
             if privacy_error:
                 print(f"  privacy evaluation error: {privacy_error}")
         except Exception as exc:

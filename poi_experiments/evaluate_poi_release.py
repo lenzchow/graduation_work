@@ -7,148 +7,27 @@ import argparse
 import csv
 import json
 import math
-import os
 import random
 import statistics
-import tempfile
+import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
-
 from poi_data import load_prepared
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PRIVACY_EVAL_DIR = PROJECT_ROOT / "privacy_eval"
+sys.path.insert(0, str(PRIVACY_EVAL_DIR))
 
-METRIC_RESULT_FIELDS = (
-    "created_utc", "chapter", "model", "dataset", "evaluation_unit",
-    "generated_sequences", "mia_roc_auc", "mia_training_candidates", "mia_holdout_candidates",
-    "exact_matching_training_count", "exact_matching_training_rate",
-    "exact_matching_holdout_count", "exact_matching_holdout_rate",
-    "near_duplicate_similarity", "near_duplicate_threshold", "near_duplicate_generated_scored",
-    "near_duplicate_training_matched", "near_duplicate_training_mean",
-    "near_duplicate_training_at_or_above_threshold_rate",
-    "near_duplicate_holdout_matched", "near_duplicate_holdout_mean",
-    "near_duplicate_holdout_at_or_above_threshold_rate",
-    "generated_transitions", "unseen_transition_count", "unseen_transition_rate",
-    "rare_transition_threshold_count", "rare_transition_count", "rare_transition_rate",
-    "temporal_status", "temporal_reason",
-    "temporal_training_matched_generated_sequences", "temporal_training_mean_nearest_gap_mae_minutes",
-    "temporal_training_within_tolerance_rate",
-    "temporal_holdout_matched_generated_sequences", "temporal_holdout_mean_nearest_gap_mae_minutes",
-    "temporal_holdout_within_tolerance_rate", "temporal_tolerance_minutes",
-    "condition_source_status", "condition_source_reason", "condition_source_paired_samples",
-    "condition_source_exact_sequence_match_rate", "condition_source_mean_transition_jaccard",
-    "condition_source_strict_top1_rate", "condition_source_top1_or_tied_rate",
-    "condition_source_rankable_samples", "run_directory",
-)
+# Reuse the established privacy evaluators' sequence-similarity, spatial, and
+# temporal routines; this module adapts only the POI data and condition source.
+from evaluate_release import auc, max_transition_jaccard, transition_set
+from evaluate_spatial_near_duplicates import closest_scores, sample_references, summarize as summarize_spatial
+from evaluate_temporal_exposure import nearest_errors, sample_by_length, summarize as summarize_temporal
+from summarize_privacy_tables import build_table
 
-
-def metric_result_path(chapter: int) -> Path:
-    project_root = Path(__file__).resolve().parents[1]
-    result_dirs = {
-        3: Path("SignalingTraj_exp") / "SignalingTraj" / "results",
-        4: Path("CoST-Diff_exp") / "CoST-Diff" / "results",
-    }
-    if chapter not in result_dirs:
-        raise ValueError(f"Unsupported POI evaluation chapter: {chapter}")
-    return project_root / result_dirs[chapter] / "privacy_risk_result.csv"
-
-
-def _project_relative_path(value: str) -> str:
-    path = Path(value).resolve()
-    project_root = Path(__file__).resolve().parents[1]
-    try:
-        return path.relative_to(project_root).as_posix()
-    except ValueError:
-        return path.as_posix()
-
-
-def _metric_result_row(report: dict) -> dict:
-    mia = report["black_box_membership_probe"]
-    exact = report["exact_repetition"]
-    near = report["spatial_near_duplicate_screen"]
-    near_train = near["training_reference"]
-    near_holdout = near["holdout_reference"]
-    transition = report["transition_exposure"]
-    temporal = report["temporal_exposure"]
-    temporal_train = temporal.get("training_reference", {})
-    temporal_holdout = temporal.get("holdout_reference", {})
-    condition = report["condition_source_association"]
-    return {
-        "created_utc": report["created_utc"],
-        "chapter": report["chapter"],
-        "model": report["model"],
-        "dataset": report["dataset"],
-        "evaluation_unit": report["evaluation_unit"],
-        "generated_sequences": report["data_counts"]["generated_sequences"],
-        "mia_roc_auc": mia.get("roc_auc"),
-        "mia_training_candidates": mia.get("training_candidates"),
-        "mia_holdout_candidates": mia.get("holdout_candidates"),
-        "exact_matching_training_count": exact.get("matching_training_count"),
-        "exact_matching_training_rate": exact.get("matching_training_rate"),
-        "exact_matching_holdout_count": exact.get("matching_holdout_count"),
-        "exact_matching_holdout_rate": exact.get("matching_holdout_rate"),
-        "near_duplicate_similarity": near.get("similarity"),
-        "near_duplicate_threshold": near.get("threshold"),
-        "near_duplicate_generated_scored": near.get("generated_scored"),
-        "near_duplicate_training_matched": near_train.get("matched"),
-        "near_duplicate_training_mean": near_train.get("mean"),
-        "near_duplicate_training_at_or_above_threshold_rate": near_train.get("at_or_above_threshold_rate"),
-        "near_duplicate_holdout_matched": near_holdout.get("matched"),
-        "near_duplicate_holdout_mean": near_holdout.get("mean"),
-        "near_duplicate_holdout_at_or_above_threshold_rate": near_holdout.get("at_or_above_threshold_rate"),
-        "generated_transitions": transition.get("generated_transitions"),
-        "unseen_transition_count": transition.get("unseen_in_training"),
-        "unseen_transition_rate": transition.get("unseen_training_rate"),
-        "rare_transition_threshold_count": transition.get("threshold_count"),
-        "rare_transition_count": transition.get("seen_at_most_threshold_count"),
-        "rare_transition_rate": transition.get("rare_training_transition_rate"),
-        "temporal_status": temporal.get("status"),
-        "temporal_reason": temporal.get("reason"),
-        "temporal_training_matched_generated_sequences": temporal_train.get("matched_generated_sequences"),
-        "temporal_training_mean_nearest_gap_mae_minutes": temporal_train.get("mean_nearest_gap_mae_minutes"),
-        "temporal_training_within_tolerance_rate": temporal_train.get("within_tolerance_rate"),
-        "temporal_holdout_matched_generated_sequences": temporal_holdout.get("matched_generated_sequences"),
-        "temporal_holdout_mean_nearest_gap_mae_minutes": temporal_holdout.get("mean_nearest_gap_mae_minutes"),
-        "temporal_holdout_within_tolerance_rate": temporal_holdout.get("within_tolerance_rate"),
-        "temporal_tolerance_minutes": temporal_train.get("tolerance_minutes", temporal_holdout.get("tolerance_minutes")),
-        "condition_source_status": condition.get("status"),
-        "condition_source_reason": condition.get("reason"),
-        "condition_source_paired_samples": condition.get("paired_samples"),
-        "condition_source_exact_sequence_match_rate": condition.get("exact_sequence_match_rate"),
-        "condition_source_mean_transition_jaccard": condition.get("mean_source_transition_jaccard"),
-        "condition_source_strict_top1_rate": condition.get("strict_top1_rate"),
-        "condition_source_top1_or_tied_rate": condition.get("top1_or_tied_rate"),
-        "condition_source_rankable_samples": condition.get("rankable_samples"),
-        "run_directory": _project_relative_path(report["generated_directory"]),
-    }
-
-
-def _upsert_metric_result(report: dict) -> Path:
-    output_path = metric_result_path(int(report["chapter"]))
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    new_row = _metric_result_row(report)
-    rows = []
-    if output_path.is_file():
-        with output_path.open(encoding="utf-8-sig", newline="") as stream:
-            reader = csv.DictReader(stream)
-            if reader.fieldnames and tuple(reader.fieldnames) != METRIC_RESULT_FIELDS:
-                raise ValueError(f"Unexpected metric_result.csv columns in {output_path}")
-            rows = list(reader)
-    rows = [row for row in rows if not (
-        row.get("chapter") == str(new_row["chapter"])
-        and row.get("run_directory") == new_row["run_directory"]
-    )]
-    rows.append(new_row)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8-sig", newline="", dir=output_path.parent,
-                                     delete=False) as stream:
-        temporary_path = Path(stream.name)
-        writer = csv.DictWriter(stream, fieldnames=METRIC_RESULT_FIELDS)
-        writer.writeheader()
-        writer.writerows(rows)
-    os.replace(temporary_path, output_path)
-    return output_path
+TABLE_GROUP = "Marionette Istanbul"
 
 
 def read_generated(directory: Path, vocabulary_size: int) -> tuple[list[dict], dict]:
@@ -207,9 +86,7 @@ def valid_real_sequences(rows: list[dict], vocabulary_size: int) -> tuple[list[t
 
 
 def transitions(sequence: tuple[int, ...]) -> set[tuple[int, int]]:
-    if len(sequence) == 1:
-        return {(-1, sequence[0])}
-    return set(zip(sequence, sequence[1:]))
+    return transition_set(sequence)
 
 
 def jaccard(left: set, right: set) -> float:
@@ -217,107 +94,149 @@ def jaccard(left: set, right: set) -> float:
     return len(left & right) / len(union) if union else 1.0
 
 
-def auc(positive: list[float], negative: list[float]) -> float | None:
-    if not positive or not negative:
-        return None
-    ranked = sorted([(value, 1) for value in positive] + [(value, 0) for value in negative])
-    rank_sum = 0.0
-    i = 0
-    while i < len(ranked):
-        j = i + 1
-        while j < len(ranked) and ranked[j][0] == ranked[i][0]:
-            j += 1
-        avg_rank = ((i + 1) + j) / 2
-        rank_sum += avg_rank * sum(label for _, label in ranked[i:j])
-        i = j
-    n_pos, n_neg = len(positive), len(negative)
-    return (rank_sum - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
-
-
-def limited_by_length(sequences: list[tuple[int, ...]], limit: int, rng: random.Random):
-    result = defaultdict(list)
-    for sequence in sequences:
-        result[len(sequence)].append(sequence)
-    for length, values in result.items():
-        if len(values) > limit:
-            result[length] = rng.sample(values, limit)
-    return result
-
-
-def nearest_transition_scores(
-    queries: list[tuple[int, ...]], references: dict[int, list[tuple[int, ...]]],
-    max_queries: int | None = None, rng: random.Random | None = None,
-) -> list[float]:
-    if max_queries is not None and len(queries) > max_queries:
-        if rng is None:
-            raise ValueError("rng is required when sampling queries")
-        queries = rng.sample(queries, max_queries)
-    scores = []
-    ref_sets = {length: [transitions(item) for item in values] for length, values in references.items()}
-    for sequence in queries:
-        candidates = [
-            candidate
-            for length in range(max(1, len(sequence) - 1), len(sequence) + 2)
-            for candidate in ref_sets.get(length, [])
-        ]
-        if candidates:
-            query = transitions(sequence)
-            scores.append(max(jaccard(query, candidate) for candidate in candidates))
-    return scores
-
-
-def nearest_generated_similarity(sequence: tuple[int, ...], generated_by_length: dict[int, list[set]]) -> float:
-    query = transitions(sequence)
-    candidates = [
-        candidate
-        for length in range(max(1, len(sequence) - 1), len(sequence) + 2)
-        for candidate in generated_by_length.get(length, [])
-    ]
-    return max((jaccard(query, candidate) for candidate in candidates), default=0.0)
-
-
-def mean_absolute_gap_error(left: tuple[float, ...], right: tuple[float, ...]) -> float:
-    if len(left) != len(right):
-        return math.inf
-    return statistics.fmean(abs(a - b) for a, b in zip(left, right)) if left else 0.0
-
-
 def temporal_report(generated: list[dict], train_rows: list[dict], holdout_rows: list[dict], tolerance: float):
-    by_length = {}
-    generated_gaps = defaultdict(list)
+    generated_gaps = []
     for row in generated:
         gaps = tuple(map(float, row["inter_event_gaps_minutes"])) if "inter_event_gaps_minutes" in row else tuple(
             b - a for a, b in zip(map(float, row["arrival_minutes"]), map(float, row["arrival_minutes"][1:]))
         )
         if len(row["poi_indices"]) > 1:
-            generated_gaps[len(row["poi_indices"])].append(gaps)
+            generated_gaps.append((len(row["poi_indices"]), gaps))
 
     references = []
     for rows in (train_rows, holdout_rows):
-        buckets = defaultdict(list)
+        intervals = []
         for row in rows:
             times = row.get("times_minutes")
             if times is not None and len(times) > 1:
-                buckets[len(row["poi_indices"])].append(tuple(b - a for a, b in zip(times, times[1:])))
-        references.append(buckets)
+                intervals.append((len(row["poi_indices"]), tuple(b - a for a, b in zip(times, times[1:]))))
+        references.append(sample_by_length(intervals, 1000, random.Random(42)))
 
     output = []
     for label, refs in zip(("training_reference", "holdout_reference"), references):
-        errors = []
-        for length, sequences in generated_gaps.items():
-            candidates = refs.get(length, [])
-            if not candidates:
-                continue
-            for gaps in sequences:
-                errors.append(min(mean_absolute_gap_error(gaps, reference) for reference in candidates))
-        ordered = sorted(errors)
+        errors = nearest_errors(generated_gaps, refs, 10000, random.Random(42))
+        summary = summarize_temporal(errors, tolerance)
         output.append((label, {
-            "matched_generated_sequences": len(errors),
-            "mean_nearest_gap_mae_minutes": statistics.fmean(errors) if errors else None,
-            "within_tolerance_rate": sum(value <= tolerance for value in errors) / len(errors) if errors else None,
+            "matched_generated_sequences": summary["matched_count"],
+            "mean_nearest_gap_mae_minutes": summary["mean_gap_mae_minutes"],
+            "within_tolerance_rate": summary["within_tolerance_rate"],
             "tolerance_minutes": tolerance,
         }))
     return dict(output)
+
+
+def privacy_table_method(value: str) -> str:
+    key = value.strip().lower().replace("_", "").replace("-", "")
+    if key in ("signaling", "signalingtraj"):
+        return "signaling"
+    if key in ("cost", "costdiff"):
+        return "cost"
+    return f"baseline_{key}"
+
+
+def write_privacy_table_reports(report: dict) -> tuple[Path, Path, Path]:
+    family = "signaling" if report["chapter"] == 3 else "cost"
+    method = privacy_table_method(report["model"])
+    if family == "signaling":
+        result_root = PROJECT_ROOT / "SignalingTraj_exp" / "SignalingTraj" / "privacy_results"
+    else:
+        result_root = PROJECT_ROOT / "CoST-Diff_exp" / "CoST-Diff" / "privacy_results"
+    common = {
+        "model": family,
+        "table_family": family,
+        "table_method": method,
+        "table_group": TABLE_GROUP,
+        "dataset": report["dataset"],
+        "generated_directory": report["generated_directory"],
+    }
+
+    exact = report["exact_repetition"]
+    mia = report["black_box_membership_probe"]
+    transition = report["transition_exposure"]
+    release = {
+        **common,
+        "exact_repetition": {
+            "generated_record_rate_matching_training": exact["matching_training_rate"],
+            "generated_record_rate_matching_holdout": exact["matching_holdout_rate"],
+        },
+        "black_box_distance_mia_probe": {"roc_auc": mia["roc_auc"]},
+        "transition_exposure": {
+            "unseen_training_transition_rate": transition["unseen_training_rate"],
+            "rare_training_transition_rate": transition["rare_training_transition_rate"],
+            "rare_transition_threshold": transition["threshold_count"],
+            "threshold_sweep": transition.get("threshold_sweep", []),
+        },
+    }
+    near = report["spatial_near_duplicate_screen"]
+    spatial = {
+        **common,
+        "near_duplicate_threshold": near["threshold"],
+        "nearest_training_route": {
+            "fraction_at_or_above_threshold": near["training_reference"]["fraction_at_or_above_threshold"],
+            "matched_outputs": near["training_reference"]["matched_outputs"],
+        },
+        "nearest_holdout_route": {
+            "fraction_at_or_above_threshold": near["holdout_reference"]["fraction_at_or_above_threshold"],
+            "matched_outputs": near["holdout_reference"]["matched_outputs"],
+        },
+        "threshold_sweep": [
+            {
+                "threshold": item["threshold"],
+                "nearest_training_route": {"fraction_at_or_above_threshold": item["training_rate"]},
+                "nearest_holdout_route": {"fraction_at_or_above_threshold": item["holdout_rate"]},
+            }
+            for item in near["threshold_sweep"]
+        ],
+    }
+    temporal = report["temporal_exposure"]
+    if temporal.get("status") == "computed":
+        temporal_note = ""
+    elif report["chapter"] == 3:
+        temporal_note = "本次位置序列评估未计算时间暴露"
+    else:
+        temporal_note = temporal.get("reason", "该方法未生成模型时间")
+    temporal_table = {
+        **common,
+        "time_unit": "minutes",
+        "status": temporal.get("status"),
+        "table_note": temporal_note,
+        "training_reference": {
+            "within_tolerance_rate": temporal.get("training_reference", {}).get("within_tolerance_rate"),
+            "tolerance_minutes": temporal.get("training_reference", {}).get("tolerance_minutes"),
+        },
+        "holdout_reference": {
+            "within_tolerance_rate": temporal.get("holdout_reference", {}).get("within_tolerance_rate"),
+            "tolerance_minutes": temporal.get("holdout_reference", {}).get("tolerance_minutes"),
+        },
+    }
+    table_reports = {
+        "release": release,
+        "spatial_near_duplicates": spatial,
+        "temporal": temporal_table,
+    }
+    if family == "cost":
+        condition = report["condition_source_association"]
+        table_reports["condition"] = {
+            **common,
+            "exact_source_sequence_match_rate": condition.get("exact_sequence_match_rate"),
+            "condition_mapping_coverage": (
+                condition.get("scored_pairs", 0) / condition["paired_samples"]
+                if condition.get("paired_samples") else None
+            ),
+            "source_strict_top1_rate_against_sampled_same_length_decoys": condition.get("strict_top1_rate"),
+            "source_top1_or_tied_rate_against_sampled_same_length_decoys": condition.get("top1_or_tied_rate"),
+            "status": condition.get("status"),
+            "table_note": condition.get("reason", ""),
+        }
+
+    result_root.mkdir(parents=True, exist_ok=True)
+    report_paths = {}
+    for kind, value in table_reports.items():
+        path = result_root / f"poi_{method}_istanbul_{kind}.json"
+        path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        report_paths[kind] = path
+    _markdown_path, table_csv, _sensitivity_csv, _ = build_table(PROJECT_ROOT, family)
+    return table_csv, report_paths["release"], result_root
 
 
 def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path,
@@ -353,14 +272,16 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
         generated_by_length[len(sequence)].append(transitions(sequence))
     train_candidates = train if len(train) <= max_candidates else rng.sample(train, max_candidates)
     holdout_candidates = holdout if len(holdout) <= max_candidates else rng.sample(holdout, max_candidates)
-    train_scores = [nearest_generated_similarity(seq, generated_by_length) for seq in train_candidates]
-    holdout_scores = [nearest_generated_similarity(seq, generated_by_length) for seq in holdout_candidates]
+    train_scores = [max_transition_jaccard(seq, generated_by_length) for seq in train_candidates]
+    holdout_scores = [max_transition_jaccard(seq, generated_by_length) for seq in holdout_candidates]
 
-    train_refs = limited_by_length(train, max_reference_per_length, rng)
-    holdout_refs = limited_by_length(holdout, max_reference_per_length, rng)
+    train_refs = sample_references(train, max_reference_per_length, rng)
+    holdout_refs = sample_references(holdout, max_reference_per_length, rng)
     generated_for_near = generated if len(generated) <= max_generated_near else rng.sample(generated, max_generated_near)
-    near_train = nearest_transition_scores(generated_for_near, train_refs)
-    near_holdout = nearest_transition_scores(generated_for_near, holdout_refs)
+    near_train_scores = closest_scores(generated_for_near, train_refs)
+    near_holdout_scores = closest_scores(generated_for_near, holdout_refs)
+    near_train = summarize_spatial(near_train_scores, near_threshold)
+    near_holdout = summarize_spatial(near_holdout_scores, near_threshold)
 
     has_times = all("arrival_minutes" in row for row in generated_rows)
     temporal_flag = run_meta.get("time_metric_applicable")
@@ -451,13 +372,11 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
             "similarity": "Jaccard of distinct consecutive POI transitions; comparison lengths L-1, L, L+1",
             "generated_scored": len(generated_for_near),
             "threshold": near_threshold,
-            "training_reference": {"matched": len(near_train), "mean": statistics.fmean(near_train) if near_train else None,
-                                   "at_or_above_threshold_rate": sum(x >= near_threshold for x in near_train) / len(near_train) if near_train else None},
-            "holdout_reference": {"matched": len(near_holdout), "mean": statistics.fmean(near_holdout) if near_holdout else None,
-                                  "at_or_above_threshold_rate": sum(x >= near_threshold for x in near_holdout) / len(near_holdout) if near_holdout else None},
+            "training_reference": near_train,
+            "holdout_reference": near_holdout,
             "threshold_sweep": [{"threshold": value,
-                                 "training_rate": sum(x >= value for x in near_train) / len(near_train) if near_train else None,
-                                 "holdout_rate": sum(x >= value for x in near_holdout) / len(near_holdout) if near_holdout else None}
+                                 "training_rate": summarize_spatial(near_train_scores, value)["fraction_at_or_above_threshold"],
+                                 "holdout_rate": summarize_spatial(near_holdout_scores, value)["fraction_at_or_above_threshold"]}
                                 for value in threshold_values],
         },
         "transition_exposure": {
@@ -476,8 +395,8 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
             "Transition-set similarity is a near-duplicate screening signal and ignores transition order multiplicity.",
         ],
     }
-    project_root = Path(__file__).resolve().parents[1]
-    report["privacy_risk_result_csv"] = metric_result_path(chapter).relative_to(project_root).as_posix()
+    privacy_table_csv, _, _ = write_privacy_table_reports(report)
+    report["privacy_table_csv"] = privacy_table_csv.relative_to(PROJECT_ROOT).as_posix()
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     flat_rows = []
@@ -490,7 +409,6 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
         writer = csv.writer(stream)
         writer.writerow(("metric", "value"))
         writer.writerows(flat_rows)
-    _upsert_metric_result(report)
     return report
 
 
@@ -510,7 +428,7 @@ def main() -> int:
                       "mia_auc": report["black_box_membership_probe"]["roc_auc"],
                       "metrics_json": str(output / "metrics.json"),
                       "metrics_csv": str(output / "metrics.csv"),
-                      "privacy_risk_result_csv": report["privacy_risk_result_csv"]}, ensure_ascii=False, indent=2))
+                      "privacy_table_csv": report["privacy_table_csv"]}, ensure_ascii=False, indent=2))
     return 0
 
 

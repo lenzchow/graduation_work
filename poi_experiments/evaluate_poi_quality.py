@@ -17,13 +17,17 @@ import numpy as np
 from poi_data import load_prepared
 
 
-FIELDS = (
+RUN_FIELDS = (
     "created_utc", "chapter", "model", "dataset", "reference_split",
     "generated_sequences", "reference_sequences", "reference_oov_sequences_skipped",
     "daily_loc_jsd", "g_rank_jsd", "i_rank_jsd", "spatial_area_metric",
     "spatial_area_jsd", "move_interevent_jsd", "duration_jsd", "stay_mse",
     "metric_notes", "run_directory",
 )
+TABLE_FIELDS = {
+    3: ("模型/方法", "DailyLoc", "G-rank", "I-rank", "Arealoc"),
+    4: ("模型/方法", "DailyLoc", "G-rank", "Areacode", "Duration", "Move", "Stay"),
+}
 
 
 def jsd(p: np.ndarray, q: np.ndarray) -> float:
@@ -128,7 +132,7 @@ def area_profile(sequences: list[list[int]], grid_ids: np.ndarray) -> np.ndarray
 def interevent_profile(rows: list[dict], bins: int = 144) -> np.ndarray | None:
     gaps = []
     for row in rows:
-        times = row.get("arrival_minutes")
+        times = row.get("arrival_minutes", row.get("times_minutes"))
         if times is None:
             return None
         gaps.extend(float(b) - float(a) for a, b in zip(times, times[1:]))
@@ -151,30 +155,74 @@ def result_path(chapter: int) -> Path:
     return root / f"{model_dir}_exp" / model_dir / "results" / "metric_result.csv"
 
 
-def upsert_result(path: Path, row: dict) -> None:
+def model_label(value: str) -> str:
+    key = value.strip().lower().replace("_", "").replace("-", "")
+    labels = {
+        "signaling": "SignalingTraj", "signalingtraj": "SignalingTraj",
+        "cost": "CoST-Diff", "costdiff": "CoST-Diff",
+        "markov": "Markov", "movesim": "MoveSim", "timegeo": "TimeGeo",
+        "ertpp": "ERTPP", "trajsynvae": "TrajSynVAE", "mirage": "MIRAGE",
+        "hawkes": "Hawkes",
+    }
+    return labels.get(key, value)
+
+
+def table_row(chapter: int, row: dict) -> dict:
+    def value_or_na(value):
+        return "N/A" if value is None or value == "" else value
+
+    values = {
+        "模型/方法": model_label(str(row["model"])),
+        "DailyLoc": value_or_na(row["daily_loc_jsd"]),
+        "G-rank": value_or_na(row["g_rank_jsd"]),
+    }
+    if chapter == 3:
+        values.update({
+            "I-rank": value_or_na(row["i_rank_jsd"]),
+            "Arealoc": value_or_na(row["spatial_area_jsd"]),
+        })
+    else:
+        values.update({
+            "Areacode": value_or_na(row["spatial_area_jsd"]),
+            "Duration": value_or_na(row["duration_jsd"]),
+            "Move": value_or_na(row["move_interevent_jsd"]),
+            "Stay": value_or_na(row["stay_mse"]),
+        })
+    return values
+
+
+def upsert_result(path: Path, chapter: int, row: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    existing = []
+    fields = TABLE_FIELDS[chapter]
+    latest = {}
     if path.is_file():
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
-            if reader.fieldnames and tuple(reader.fieldnames) != FIELDS:
-                if "mia_roc_auc" not in reader.fieldnames:
-                    raise ValueError(f"{path} contains an unknown metric schema; it was not changed")
-                privacy_path = path.with_name("privacy_risk_result.csv")
-                if privacy_path.exists():
-                    raise ValueError(f"Both legacy {path} and {privacy_path} exist; neither was changed")
-                os.replace(path, privacy_path)
-                existing = []
-            else:
-                existing = list(reader)
-    existing = [item for item in existing if not (
-        item.get("chapter") == str(row["chapter"])
-        and item.get("run_directory") == row["run_directory"]
-    )]
-    existing.append(row)
+            if reader.fieldnames and tuple(reader.fieldnames) == fields:
+                for item in reader:
+                    latest[item["模型/方法"]] = {key: item.get(key, "") for key in fields}
+            elif reader.fieldnames and "model" in reader.fieldnames and "daily_loc_jsd" in reader.fieldnames:
+                for item in reader:
+                    label = model_label(item.get("model", "unknown"))
+                    legacy = {
+                        "model": label,
+                        "daily_loc_jsd": item.get("daily_loc_jsd"),
+                        "g_rank_jsd": item.get("g_rank_jsd"),
+                        "i_rank_jsd": item.get("i_rank_jsd"),
+                        "spatial_area_jsd": item.get("spatial_area_jsd"),
+                        "duration_jsd": item.get("duration_jsd"),
+                        "move_interevent_jsd": item.get("move_interevent_jsd"),
+                        "stay_mse": item.get("stay_mse"),
+                    }
+                    latest[label] = table_row(chapter, legacy)
+            elif reader.fieldnames:
+                raise ValueError(f"{path} contains an unknown metric schema; it was not changed")
+    current = table_row(chapter, row)
+    latest[current["模型/方法"]] = current
+    existing = list(latest.values())
     with tempfile.NamedTemporaryFile("w", encoding="utf-8-sig", newline="", dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
-        writer = csv.DictWriter(stream, fieldnames=FIELDS)
+        writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         writer.writerows(existing)
     os.replace(temporary, path)
@@ -246,7 +294,7 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
 
     csv_path = output_dir / "metrics.csv"
     with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=FIELDS)
+        writer = csv.DictWriter(stream, fieldnames=RUN_FIELDS)
         writer.writeheader()
         row = {
             "created_utc": report["created_utc"], "chapter": chapter, "model": report["model"],
@@ -260,7 +308,7 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
             "run_directory": project_relative(run_dir),
         }
         writer.writerow(row)
-    upsert_result(result_path(chapter), row)
+    upsert_result(result_path(chapter), chapter, row)
     report["metric_result_csv"] = project_relative(result_path(chapter))
     (output_dir / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
