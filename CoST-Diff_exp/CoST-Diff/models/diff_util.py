@@ -52,8 +52,12 @@ def diff_forward_x0_constraint(net, tim_decoder, traj_decoder,
     prob = torch.softmax(logits / temperature, dim=-1)  # [B, T, N]
 
     # bad_expect: 期望非法转移概率
-    bad_expect = torch.einsum('btn,nm,btm->bt', prob[:, :-1], spatial_A_trans.float(), prob[:, 1:])
-    const_loss = bad_expect.mean()
+    if T_seq > 1:
+        bad_expect = torch.einsum('btn,nm,btm->bt', prob[:, :-1], spatial_A_trans.float(), prob[:, 1:])
+        const_loss = bad_expect.mean()
+    else:
+        # A one-event trajectory has no transition pair to constrain.
+        const_loss = x0_hat.sum() * 0.0
 
     prob = torch.softmax(logits / temperature, dim=-1)  # [B, T, N]
 
@@ -71,14 +75,18 @@ def diff_forward_x0_constraint(net, tim_decoder, traj_decoder,
     pi_pred, mu_pred, log_sig_pred = tim_decoder(x0_hat)
     pi_pred, mu_pred, log_sig_pred = pi_pred[:, :-1], mu_pred[:, :-1], log_sig_pred[:, :-1]
 
-    nll_pred = moln_tail_nll(pi_pred, mu_pred, log_sig_pred, dt, tail_alpha=1.0)
+    if dt.numel():
+        nll_pred = moln_tail_nll(pi_pred, mu_pred, log_sig_pred, dt, tail_alpha=1.0)
 
-    with torch.no_grad():
-        pi_c, mu_c, log_s = tim_decoder(x)
-        pi_c, mu_c, log_s = pi_c[:, :-1], mu_c[:, :-1], log_s[:, :-1]
-        nll_clean = moln_tail_nll(pi_c, mu_c, log_s, dt, tail_alpha=1.0)
+        with torch.no_grad():
+            pi_c, mu_c, log_s = tim_decoder(x)
+            pi_c, mu_c, log_s = pi_c[:, :-1], mu_c[:, :-1], log_s[:, :-1]
+            nll_clean = moln_tail_nll(pi_c, mu_c, log_s, dt, tail_alpha=1.0)
 
-    sta_loss = 0.9 * nll_pred + 0.1 * nll_clean
+        sta_loss = 0.9 * nll_pred + 0.1 * nll_clean
+    else:
+        # There is no inter-event interval for a one-event trajectory.
+        sta_loss = x0_hat.sum() * 0.0
 
     # return xt_noise_loss, const_loss, x0_loss, sta_loss, prob  # 返回 prob 方便生成使用
     return xt_noise_loss, const_loss, x0_loss, sta_loss, freq_kl

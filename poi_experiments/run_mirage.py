@@ -53,7 +53,7 @@ def make_sequences(rows, category_ids):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data" / "istanbul_daily")
+    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data" / "istanbul_daily" / "costdiff")
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--vae-epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=4)

@@ -491,7 +491,8 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chapter", type=int, choices=(3, 4), required=True)
-    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data" / "istanbul_daily")
+    parser.add_argument("--data", type=Path, required=True,
+                        help="chapter-specific prepared data directory (signaling or costdiff)")
     parser.add_argument("--generated-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=42)

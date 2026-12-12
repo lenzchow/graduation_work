@@ -26,12 +26,15 @@ from poi_data import load_prepared
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data" / "istanbul_daily")
+    parser.add_argument("--data", type=Path, default=None)
     parser.add_argument("--chapter", type=int, choices=(3, 4), required=True)
     parser.add_argument("--baseline", choices=("markov", "timegeo", "hawkes"), required=True)
     parser.add_argument("--generate", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    if args.data is None:
+        profile = "signaling" if args.chapter == 3 else "costdiff"
+        args.data = Path(__file__).resolve().parent / "data" / "istanbul_daily" / profile
     data = load_prepared(args.data)
     rng = np.random.default_rng(args.seed)
     target_lengths = sample_target_lengths(data.train, args.generate, args.seed)

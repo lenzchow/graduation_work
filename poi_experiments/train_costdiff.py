@@ -38,7 +38,7 @@ def make_buckets(records: list[dict]):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data" / "istanbul_daily")
+    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data" / "istanbul_daily" / "costdiff")
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--max-train", type=int, default=4, help="maximum training sequences per epoch; 0 means all")
@@ -145,8 +145,8 @@ def main() -> None:
                     if event_times[-1] >= 1440.0:
                         break
                 sequence = [int(value) for value in sequence[:len(event_times)]]
-                if len(sequence) < 2:
-                    raise RuntimeError("CoST-Diff generation produced fewer than two events inside a daily window")
+                if not sequence:
+                    raise RuntimeError("CoST-Diff generation produced an empty trajectory")
                 original_ids = [data.poi_ids[index] for index in sequence]
                 coords = data.coords[np.asarray(sequence, dtype=np.int64)].tolist()
                 generated.append({

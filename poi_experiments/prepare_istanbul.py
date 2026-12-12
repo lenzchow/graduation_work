@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Prepare the Marionette Istanbul daily POI sequences without signaling filters."""
+"""Prepare a model-specific Marionette Istanbul daily POI dataset."""
 
 from __future__ import annotations
 
@@ -65,12 +65,12 @@ def normalize_adj(n: int, edges: set[tuple[int, int]], device: torch.device) -> 
 
 
 class IdentityFeatureVGAE(nn.Module):
-    """VGAE with one-hot POI identity plus observed static node attributes."""
+    """VGAE with an implicit POI identity one-hot and optional node attributes."""
 
     def __init__(self, n_nodes: int, attr_dim: int, hidden_dim: int, output_dim: int):
         super().__init__()
         self.identity_projection = nn.Parameter(torch.empty(n_nodes, hidden_dim))
-        self.attr_projection = nn.Linear(attr_dim, hidden_dim, bias=False)
+        self.attr_projection = nn.Linear(attr_dim, hidden_dim, bias=False) if attr_dim else None
         self.hidden = nn.Linear(hidden_dim, hidden_dim)
         self.mu = nn.Linear(hidden_dim, output_dim)
         self.logvar = nn.Linear(hidden_dim, output_dim)
@@ -79,7 +79,9 @@ class IdentityFeatureVGAE(nn.Module):
     def encode(self, adjacency: torch.Tensor, attrs: torch.Tensor):
         # Multiplying a one-hot identity matrix by a learned weight is the
         # identity_projection lookup above; no dense N-by-N identity is built.
-        h = self.identity_projection + self.attr_projection(attrs)
+        h = self.identity_projection
+        if self.attr_projection is not None:
+            h = h + self.attr_projection(attrs)
         h = torch.sparse.mm(adjacency, h)
         h = F.relu(self.hidden(h))
         h = torch.sparse.mm(adjacency, h)
@@ -147,10 +149,13 @@ def summarize(records: list[dict], train_pois: set[int]) -> dict:
     }
 
 
-def main() -> None:
+def main(default_profile: str | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True, help="Marionette Istanbul directory or V1.0.0 ZIP")
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent / "data" / "istanbul_daily")
+    if default_profile is None:
+        parser.add_argument("--profile", choices=("signaling", "costdiff"), required=True,
+                            help="select the model-specific POI features and conditions")
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--vgae-epochs", type=int, default=50)
     parser.add_argument("--embedding-dim", type=int, default=64)
     parser.add_argument("--seed", type=int, default=42)
@@ -158,20 +163,24 @@ def main() -> None:
     parser.add_argument("--trust-pickle-source", action="store_true",
                         help="allow loading the official Marionette pickle files, which use Python pickle serialization")
     args = parser.parse_args()
+    profile = default_profile or args.profile
     if not args.trust_pickle_source:
         parser.error("Marionette files use Python pickle serialization; verify the source and pass --trust-pickle-source")
     if args.vgae_epochs < 1 or args.embedding_dim < 2:
         parser.error("vgae-epochs must be positive and embedding-dim must be at least 2")
 
-    src = source_directory(args.source, args.output.parent / ".cache" / "istanbul")
+    output = args.output or (Path(__file__).resolve().parent / "data" / "istanbul_daily" / profile)
+    src = source_directory(args.source, output.parent / ".cache" / "istanbul")
     raw_train = load_torch_pickle(src / "Istanbul_train.pkl")
     raw_test = load_torch_pickle(src / "Istanbul_test.pkl")
     original_train = raw_train["sequences"]
     original_test = raw_test["sequences"]
     train_pois = sorted({int(poi) for row in original_train for poi in row["checkins"]})
     poi_to_index = {poi: index for index, poi in enumerate(train_pois)}
-    categories = raw_train["poi_category"]
-    gps = raw_train["poi_gps"]
+    categories = dict(raw_test.get("poi_category", {}))
+    categories.update(raw_train.get("poi_category", {}))
+    gps = dict(raw_test.get("poi_gps", {}))
+    gps.update(raw_train.get("poi_gps", {}))
     train_counts = Counter(int(poi) for row in original_train for poi in row["checkins"])
 
     coords = []
@@ -204,7 +213,16 @@ def main() -> None:
     count_scaled /= max(float(count_scaled.max()), 1.0)
     cat_onehot = np.eye(len(category_values), dtype=np.float32)[category_ids]
     grid_xy = np.column_stack((grid_x / max(int(grid_x.max()), 1), grid_y / max(int(grid_y.max()), 1))).astype(np.float32)
-    attrs = np.column_stack((coords_scaled, cat_onehot, count_scaled, grid_xy)).astype(np.float32)
+    if profile == "signaling":
+        # SignalingTraj is spatial-only: its node identity and train transition graph
+        # define the VGAE input; no time-condition features enter this embedding.
+        attrs = np.empty((len(train_pois), 0), dtype=np.float32)
+        embedding_method = "train-only VGAE on POI identity one-hot (implemented as a learned identity table) and the POI transition graph"
+    else:
+        # CoST-Diff uses POI geometry/category/grid both for its node representation
+        # and as separate start-location conditions in train_costdiff.py.
+        attrs = np.column_stack((coords_scaled, cat_onehot, count_scaled, grid_xy)).astype(np.float32)
+        embedding_method = "train-only VGAE on POI identity plus normalized coordinates, category one-hot, log visit count, 1-km grid coordinates, and the POI transition graph"
 
     def convert(rows: list[dict], split: str) -> list[dict]:
         converted = []
@@ -220,19 +238,23 @@ def main() -> None:
             if not 0 <= weekday <= 6:
                 raise ValueError(f"Unexpected Marionette condition1 weekday: {weekday_raw}")
             indices = [poi_to_index.get(poi, -1) for poi in original_ids]
-            converted.append({
+            record = {
                 "split": split,
                 "sequence_index": sequence_index,
                 "poi_indices": indices,
                 "original_poi_ids": original_ids,
                 "times_minutes": times.tolist(),
                 "weekday": weekday,
-                "workday": int(weekday < 5),
-                "slots": [1 if 420 <= value < 540 else 2 if 1020 <= value < 1200 else 0 for value in times],
                 "coordinates": [list(map(float, gps.get(poi, gps.get(str(poi))).split(","))) if isinstance(gps.get(poi, gps.get(str(poi))), str) else list(map(float, gps.get(poi, gps.get(str(poi))))) for poi in original_ids],
                 "categories": [int(categories.get(poi, categories.get(str(poi)))) for poi in original_ids],
                 "inter_event_gaps_minutes": np.diff(times).tolist(),
-            })
+            }
+            if profile == "costdiff":
+                record.update({
+                    "workday": int(weekday < 5),
+                    "slots": [1 if 420 <= value < 540 else 2 if 1020 <= value < 1200 else 0 for value in times],
+                })
+            converted.append(record)
         return converted
 
     train_records = convert(original_train, "train")
@@ -255,7 +277,6 @@ def main() -> None:
     device = torch.device(args.device)
     model, embeddings, history = train_vgae(n_nodes, attrs, transition_edges, args.vgae_epochs,
                                              args.embedding_dim, args.seed, device)
-    output = args.output
     output.mkdir(parents=True, exist_ok=True)
     write_jsonl(output / "train.jsonl", train_records)
     write_jsonl(output / "test.jsonl", test_records)
@@ -274,6 +295,7 @@ def main() -> None:
     torch.save(model.state_dict(), output / "vgae.pt")
     manifest = {
         "dataset": "Marionette Istanbul",
+        "preprocessing_profile": profile,
         "source_files": ["Istanbul_train.pkl", "Istanbul_test.pkl"],
         "source_loader": "torch.load(weights_only=False); explicit --trust-pickle-source required",
         "window": "fixed 24-hour sequence supplied by dataset; active first-to-last span varies",
@@ -295,7 +317,8 @@ def main() -> None:
         "category_count": len(category_values),
         "grid_cell_size_km": 1.0,
         "grid_count": len(grid_values),
-        "embedding": {"method": "train-only VGAE; one-hot POI identity plus normalized coordinates, category one-hot, log visit count, and 1-km grid coordinates", "dimension": args.embedding_dim, "epochs": args.vgae_epochs, "loss_first_last": [history[0], history[-1]]},
+        "embedding": {"method": embedding_method, "input_attribute_dimension": int(attrs.shape[1]), "dimension": args.embedding_dim, "epochs": args.vgae_epochs, "loss_first_last": [history[0], history[-1]]},
+        "model_conditions": ("POI identity and transition graph only; source times and weekday are retained for Chapter 3 baselines, not used by SignalingTraj." if profile == "signaling" else "POI identity/transition embedding plus start POI coordinates, category and grid IDs, start event time, weekday, and per-event time slot."),
         "train_summary": summarize(train_records, set(train_pois)),
         "test_summary": summarize(test_records, set(train_pois)),
         "train_unique_transition_edges": len(edge_counts),

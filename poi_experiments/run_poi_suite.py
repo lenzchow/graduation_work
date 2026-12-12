@@ -124,7 +124,8 @@ def main() -> int:
     parser.add_argument("--chapter", type=int, choices=(3, 4), required=True)
     parser.add_argument("--profile", choices=("smoke", "full"), default="smoke")
     parser.add_argument("--methods", nargs="+", choices=sorted(set(sum((list(v) for v in CHAPTER_METHODS.values()), []))))
-    parser.add_argument("--data", type=Path, default=HERE / "data" / "istanbul_daily")
+    parser.add_argument("--data", type=Path, default=None,
+                        help="defaults to the chapter-specific SignalingTraj or CoST-Diff preprocessing output")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--epochs", type=int, help="required for --profile full")
     parser.add_argument("--batch-size", type=int, default=64)
@@ -143,6 +144,10 @@ def main() -> int:
         parser.error("--profile full requires a positive --epochs value; confirm the selected epoch count before formal runs")
     if args.batch_size < 1 or args.diffusion_steps < 1:
         parser.error("batch-size and diffusion-steps must be positive")
+
+    if args.data is None:
+        profile = "signaling" if args.chapter == 3 else "costdiff"
+        args.data = HERE / "data" / "istanbul_daily" / profile
 
     data = load_prepared(args.data)
     environment = check_environment(args.device)

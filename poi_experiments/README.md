@@ -8,7 +8,7 @@
 
 官方代码以 Git 子模块固定在 `poi_baselines/upstream/Marionette`，版本为 V1.0.0。上游 `evaluations/preprocessing.py` 是面向下游推荐评测的数据转换，会跳过签到数不超过 1 的序列；轨迹生成预处理不调用该脚本。上游仓库未声明单独的软件许可证，因此项目只保存子模块引用，不复制其源码或签到数据到本仓库。拉取后执行 `git submodule update --init -- poi_baselines/upstream/Marionette` 获取上游文件。
 
-以原始 train/test 划分为准，不施加地点频次、地理范围或轨迹长度过滤。训练 POI 词表只由训练集建立。测试集中训练未见 POI 映射为 `-1`，不进入模型输入。节点特征包含训练侧 POI 身份向量、标准化坐标、类别 one-hot、训练访问次数和 1 km 网格坐标；有向转移图只从训练轨迹构造，VGAE 只在该图及训练节点特征上拟合。
+以原始 train/test 划分为准，不施加地点频次、地理范围或轨迹长度过滤。两个预处理器各自生成数据目录，但使用同一原始划分、训练集 POI 索引和转移边。测试集中训练未见 POI 映射为 `-1`，不进入模型输入。SignalingTraj 的 VGAE 使用 POI 身份 one-hot（以可训练的节点身份表实现）和训练转移图；CoST-Diff 的 VGAE 另外使用标准化坐标、类别 one-hot、训练访问次数及 1 km 网格特征，并单独构造起点位置、星期、起始时刻和逐事件时段条件。两套嵌入分别拟合、保存，不共用权重。
 
 Istanbul 在本地实读的 train/test 分别为 7,160/4,789 条、44,414/29,666 次签到，平均长度为 6.20/6.19。训练词表 3,445 个 POI；测试侧有 20 个训练未见 POI、107 次签到，占测试签到 0.36%。GeoGen `gw-sto` 也可获得，但按固定日窗切分后平均每个非空窗约 2.41/2.10 次签到，测试窗含训练未见地点事件约 27.1%；改用七日窗则要重定义 CoST-Diff 的日内时间条件。故共用实验选 Istanbul 日窗。窗口固定为 24 小时，不要求签到覆盖全天或每条轨迹的首末签到间隔为 24 小时。
 
@@ -16,7 +16,7 @@ Istanbul 包内没有独立 LICENSE 文件。实验输出和转换数据均不�
 
 ## 代码和任务适配
 
-- `prepare_istanbul.py` 读取上游 `data/Istanbul` 中的 PyTorch 序列化 `.pkl`，保留 train/test 划分和全部轨迹记录，不做轨迹去重或长度筛选；POI ID 索引表写入 `poi_index_mapping.json`，训练集转移边表写入 `poi_transition_edges.csv`，VGAE 节点嵌入、节点特征和转移矩阵写入 `poi_arrays.npz`，模型参数写入 `vgae.pt`。
+- `prepare_signaling_istanbul.py` 与 `prepare_costdiff_istanbul.py` 是两个独立入口，共用底层文件读取和 POI 索引逻辑，分别生成 `data/istanbul_daily/signaling` 与 `data/istanbul_daily/costdiff`。两者保留全部输入轨迹，不去重、不做长度筛选；各自输出 `poi_index_mapping.json`、`poi_transition_edges.csv`、`poi_arrays.npz`、`vgae.pt` 和 train/test JSONL。SignalingTraj 用 POI 身份与转移结构学习空间节点嵌入；CoST-Diff 使用独立的含空间／类别属性节点嵌入，并在记录中提供星期、工作日标记、事件时段、起始时刻和签到事件间隔。单签到记录保留参与 CoST-Diff 训练；由于它没有转移对和事件间隔，其对应的转移约束损失和时间间隔损失取零，不删除该记录。事件间隔不作为停留时长。
 - `train_signaling.py` 调用第三章 SignalingTraj 扩散生成核心，输出 POI 访问序列。该核心不生成时间，本流程不伪造生成时间。
 - `train_costdiff.py` 调用第四章 CoST-Diff 扩散核心。起点位置、起始分钟、星期和逐事件时段取自对应训练条件记录；条件来源索引随生成样本一并保存。模型的间隔量是签到事件间隔，不是停留时长。
 - 第三章基线为 Markov、TimeGeo、MoveSim。TimeGeo 使用 SignalingTraj 仓库的 10 分钟时隙实现；连续未变化时隙合并为位置变化事件。本轮4条烟雾样本压缩后为1–3个位置事件，正式比较时应保留并报告这一输出特征，不强行补长。MoveSim 保留注意力生成器、时间嵌入、转移／空间矩阵和对抗训练；由于 Istanbul 训练轨迹中位长度为 5，POI 适配将判别器卷积核限制为 1–5，并用长度 5 的训练片段，改变了原实现的 48 步上下文尺度。MoveSim 生成的是位置序列；输出时间仅作为其时间条件采样，不能作为其时间生成结果报告。
@@ -29,22 +29,27 @@ Istanbul 包内没有独立 LICENSE 文件。实验输出和转换数据均不�
 
 ## 可复现实跑命令
 
-准备数据（把路径改为本地 Marionette V1.0.0 解压目录或 ZIP）：
+分别准备两套数据（`--source` 指向本地 Marionette V1.0.0 `data/Istanbul` 目录或 ZIP）：
 
 ```bash
 git submodule update --init -- poi_baselines/upstream/Marionette
-python poi_experiments/prepare_istanbul.py \
+python poi_experiments/prepare_signaling_istanbul.py \
   --source poi_baselines/upstream/Marionette/data/Istanbul \
   --trust-pickle-source \
   --vgae-epochs 10 --embedding-dim 64 \
-  --output poi_experiments/data/istanbul_daily
+  --output poi_experiments/data/istanbul_daily/signaling
+python poi_experiments/prepare_costdiff_istanbul.py \
+  --source poi_baselines/upstream/Marionette/data/Istanbul \
+  --trust-pickle-source \
+  --vgae-epochs 10 --embedding-dim 64 \
+  --output poi_experiments/data/istanbul_daily/costdiff
 ```
 
 两个主模型的最小烟雾训练和生成：
 
 ```bash
-python poi_experiments/train_signaling.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 4 --max-train 8 --generate 4 --diffusion-steps 4 --device cpu
-python poi_experiments/train_costdiff.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 2 --max-train 4 --generate 2 --diffusion-steps 4 --device cpu
+python poi_experiments/train_signaling.py --data poi_experiments/data/istanbul_daily/signaling --epochs 1 --batch-size 4 --max-train 8 --generate 4 --diffusion-steps 4 --device cpu
+python poi_experiments/train_costdiff.py --data poi_experiments/data/istanbul_daily/costdiff --epochs 1 --batch-size 2 --max-train 4 --generate 2 --diffusion-steps 4 --device cpu
 ```
 
 第三章基线：
@@ -70,21 +75,25 @@ python poi_experiments/run_mirage.py --epochs 1 --vae-epochs 1 --batch-size 4 --
 
 ## 双 GPU 服务器运行
 
-先在 CPU 上准备数据，避免 VGAE 预处理占用两张训练卡：
+先在 CPU 上分别准备数据，避免两套 VGAE 预处理占用训练卡：
 
 ```bash
 git submodule update --init -- poi_baselines/upstream/Marionette
-python poi_experiments/prepare_istanbul.py \
+python poi_experiments/prepare_signaling_istanbul.py \
   --source poi_baselines/upstream/Marionette/data/Istanbul \
   --trust-pickle-source --vgae-epochs 10 --embedding-dim 64 --device cpu \
-  --output poi_experiments/data/istanbul_daily
+  --output poi_experiments/data/istanbul_daily/signaling
+python poi_experiments/prepare_costdiff_istanbul.py \
+  --source poi_baselines/upstream/Marionette/data/Istanbul \
+  --trust-pickle-source --vgae-epochs 10 --embedding-dim 64 --device cpu \
+  --output poi_experiments/data/istanbul_daily/costdiff
 ```
 
 GPU 0 终端运行 SignalingTraj 与 MoveSim。`CUDA_VISIBLE_DEVICES=0` 后，物理 GPU 0 在进程内编号为 `cuda:0`：
 
 ```bash
 export CUDA_VISIBLE_DEVICES=0
-python poi_experiments/train_signaling.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 4 --max-train 8 --generate 4 --diffusion-steps 4 --device cuda:0
+python poi_experiments/train_signaling.py --data poi_experiments/data/istanbul_daily/signaling --epochs 1 --batch-size 4 --max-train 8 --generate 4 --diffusion-steps 4 --device cuda:0
 python poi_experiments/run_movesim.py --epochs 1 --batch-size 2 --max-batches 2 --generate 3 --window 5 --device cuda:0
 ```
 
@@ -92,7 +101,7 @@ GPU 1 终端运行 CoST-Diff、ERTPP、TrajSynVAE 和 MIRAGE。单卡可见时�
 
 ```bash
 export CUDA_VISIBLE_DEVICES=1
-python poi_experiments/train_costdiff.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 2 --max-train 4 --generate 2 --diffusion-steps 4 --device cuda:0
+python poi_experiments/train_costdiff.py --data poi_experiments/data/istanbul_daily/costdiff --epochs 1 --batch-size 2 --max-train 4 --generate 2 --diffusion-steps 4 --device cuda:0
 python poi_experiments/run_ertpp.py --epochs 1 --batch-size 4 --max-train 16 --generate 3 --device cuda:0
 python poi_experiments/run_trajsynvae.py --epochs 1 --batch-size 4 --max-train 4 --generate 2 --latent-size 8 --device cuda:0
 python poi_experiments/run_mirage.py --epochs 1 --vae-epochs 1 --batch-size 4 --max-train 8 --generate 2 --device cuda:0
@@ -106,7 +115,7 @@ Markov、TimeGeo 和 Hawkes 是本适配中的 NumPy 统计模型，不使用 GP
 
 ## 统一训练、生成与指标入口
 
-`run_poi_suite.py` 会按章节顺序调用每个可运行方法的拟合／训练与生成入口，检查新生成的 `generated.jsonl`，随后运行 `evaluate_poi_release.py`。每个方法单独保存日志和 `metrics.json`／`metrics.csv`；套件状态写入 `summary.json`。失败的方法会记录失败原因，其他方法仍继续执行。
+`run_poi_suite.py` 会按章节选择相应的数据目录：第3章使用 `data/istanbul_daily/signaling`，第4章使用 `data/istanbul_daily/costdiff`。随后调用每个可运行方法的拟合／训练与生成入口，检查新生成的 `generated.jsonl`，再运行 `evaluate_poi_release.py`。每个方法单独保存日志和 `metrics.json`／`metrics.csv`；套件状态写入 `summary.json`。失败的方法会记录失败原因，其他方法仍继续执行。手动指定 `--data` 时，应传入该章节对应的目录。
 
 每次单项指标评估成功后，评估器还会按章节更新汇总表：第三章写入 `SignalingTraj_exp/SignalingTraj/results/metric_result.csv`，第四章写入 `CoST-Diff_exp/CoST-Diff/results/metric_result.csv`。路径由仓库根目录下的相对目录构造，不依赖服务器工作目录。每个评估运行占一行；重复评估同一运行会更新该行，不重复追加。CSV 中的 rate 列保留 `[0, 1]` 比例值，缺失指标留空，并通过对应的 `*_status`／`*_reason` 列标明不适用原因。汇总文件由 `.gitignore` 排除，服务器运行时生成，不会把本机烟雾结果提交到仓库。
 
