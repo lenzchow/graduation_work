@@ -1,0 +1,156 @@
+# POI 补充实验接入记录
+
+本目录在独立的 POI 数据流程中运行 SignalingTraj、CoST-Diff 及其可运行基线，不复用信令轨迹的预处理、隐私评估划分或实验结果。
+
+## 数据选择与边界
+
+选用 Marionette V1.0.0 的 Istanbul 24 小时签到序列。该包实际包含 `Istanbul_train.pkl`、`Istanbul_test.pkl`、POI 坐标、POI 类别、日内签到时间和星期条件；来源包未提供持久用户 ID、精确日历日期、时区或停留时长。`arrival_times` 是日内小时数，转换后为分钟。事件间隔只表示相邻签到的时间差。
+
+以原始 train/test 划分为准，不施加地点频次、地理范围或轨迹长度过滤。训练 POI 词表只由训练集建立。测试集中训练未见 POI 映射为 `-1`，不进入模型输入。节点特征包含训练侧 POI 身份向量、标准化坐标、类别 one-hot、训练访问次数和 1 km 网格坐标；有向转移图只从训练轨迹构造，VGAE 只在该图及训练节点特征上拟合。
+
+Istanbul 在本地实读的 train/test 分别为 7,160/4,789 条、44,414/29,666 次签到，平均长度为 6.20/6.19。训练词表 3,445 个 POI；测试侧有 20 个训练未见 POI、107 次签到，占测试签到 0.36%。GeoGen `gw-sto` 也可获得，但按固定日窗切分后平均每个非空窗约 2.41/2.10 次签到，测试窗含训练未见地点事件约 27.1%；改用七日窗则要重定义 CoST-Diff 的日内时间条件。故共用实验选 Istanbul 日窗。窗口固定为 24 小时，不要求签到覆盖全天或每条轨迹的首末签到间隔为 24 小时。
+
+Istanbul 包内没有独立 LICENSE 文件。实验输出和转换数据均不纳入 Git；再次分发原始数据前需核对数据提供方许可。
+
+## 代码和任务适配
+
+- `prepare_istanbul.py` 读取 Marionette 发布的 PyTorch 序列化 `.pkl`，保留 train/test 划分，生成训练集词表、VGAE 节点嵌入、转移矩阵及 JSONL 轨迹。
+- `train_signaling.py` 调用第三章 SignalingTraj 扩散生成核心，输出 POI 访问序列。该核心不生成时间，本流程不伪造生成时间。
+- `train_costdiff.py` 调用第四章 CoST-Diff 扩散核心。起点位置、起始分钟、星期和逐事件时段取自对应训练条件记录；条件来源索引随生成样本一并保存。模型的间隔量是签到事件间隔，不是停留时长。
+- 第三章基线为 Markov、TimeGeo、MoveSim。TimeGeo 使用 SignalingTraj 仓库的 10 分钟时隙实现；连续未变化时隙合并为位置变化事件。本轮4条烟雾样本压缩后为1–3个位置事件，正式比较时应保留并报告这一输出特征，不强行补长。MoveSim 保留注意力生成器、时间嵌入、转移／空间矩阵和对抗训练；由于 Istanbul 训练轨迹中位长度为 5，POI 适配将判别器卷积核限制为 1–5，并用长度 5 的训练片段，改变了原实现的 48 步上下文尺度。MoveSim 生成的是位置序列；输出时间仅作为其时间条件采样，不能作为其时间生成结果报告。
+- 第四章可运行基线为 Markov、TimeGeo、Hawkes、ERTPP、TrajSynVAE 和 MIRAGE。Hawkes 为本分支独立实现，结果应标为对应实现，不称官方代码复现。Istanbul 无持久用户 ID，TrajSynVAE 的烟雾验证将所有记录放在一个共享 cohort token 下，未检验用户偏好差异；MIRAGE 使用训练轨迹索引作为序列条件。
+- RMTPP 当前环境没有 TensorFlow，仓库中的 `tf_rmtpp` 入口依赖 TensorFlow；未以 ERTTP 代替。Diff-RNTraj 的任务输入是带路网约束的道路段轨迹，而 Istanbul 只有 POI 访问和坐标，没有道路网络／道路段映射；不把 POI 近邻图伪装成道路网络。COLA 需要源城市到目标城市的多城市训练，本轮只有 Istanbul 一个城市；不报告成有效跨城基线。
+
+## 环境
+
+当前验证环境：Python 3.10.9、PyTorch 2.2.2、NumPy 1.26.4，CPU。当前环境没有 CUDA、TensorFlow 或 `torch_geometric`。生成数据、模型权重与运行目录被忽略，不会提交到仓库。
+
+## 可复现实跑命令
+
+准备数据（把路径改为本地 Marionette V1.0.0 解压目录或 ZIP）：
+
+```bash
+python poi_experiments/prepare_istanbul.py \
+  --source /path/to/Marionette-V1.0.0.zip \
+  --trust-pickle-source \
+  --vgae-epochs 10 --embedding-dim 64 \
+  --output poi_experiments/data/istanbul_daily
+```
+
+两个主模型的最小烟雾训练和生成：
+
+```bash
+python poi_experiments/train_signaling.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 4 --max-train 8 --generate 4 --diffusion-steps 4 --device cpu
+python poi_experiments/train_costdiff.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 2 --max-train 4 --generate 2 --diffusion-steps 4 --device cpu
+```
+
+第三章基线：
+
+```bash
+python poi_experiments/run_classic_baseline.py --chapter 3 --baseline markov --generate 4
+python poi_experiments/run_classic_baseline.py --chapter 3 --baseline timegeo --generate 4
+python poi_experiments/run_movesim.py --epochs 1 --batch-size 2 --max-batches 2 --generate 3 --window 5 --device cpu
+```
+
+第四章可运行基线：
+
+```bash
+python poi_experiments/run_classic_baseline.py --chapter 4 --baseline markov --generate 4
+python poi_experiments/run_classic_baseline.py --chapter 4 --baseline timegeo --generate 4
+python poi_experiments/run_classic_baseline.py --chapter 4 --baseline hawkes --generate 4
+python poi_experiments/run_ertpp.py --epochs 1 --batch-size 4 --max-train 16 --generate 3 --device cpu
+python poi_experiments/run_trajsynvae.py --epochs 1 --batch-size 4 --max-train 4 --generate 2 --latent-size 8 --device cpu
+python poi_experiments/run_mirage.py --epochs 1 --vae-epochs 1 --batch-size 4 --max-train 8 --generate 2 --device cpu
+```
+
+以上命令是接口烟雾验证，不是论文正式训练。主模型的 `--max-train 0`、ERTPP／TrajSynVAE／MIRAGE 的 `--max-train 0` 表示使用全部训练记录；MoveSim 需根据算力提高 `--max-batches`，并对 5 步上下文适配作单独说明。正式实验前还应统一随机种子、训练轮数、输出样本数和效用／隐私评估设置，并另行验证 OOV 测试轨迹的指标处理规则。
+
+## 双 GPU 服务器运行
+
+先在 CPU 上准备数据，避免 VGAE 预处理占用两张训练卡：
+
+```bash
+python poi_experiments/prepare_istanbul.py \
+  --source /path/to/Marionette-V1.0.0.zip \
+  --trust-pickle-source --vgae-epochs 10 --embedding-dim 64 --device cpu \
+  --output poi_experiments/data/istanbul_daily
+```
+
+GPU 0 终端运行 SignalingTraj 与 MoveSim。`CUDA_VISIBLE_DEVICES=0` 后，物理 GPU 0 在进程内编号为 `cuda:0`：
+
+```bash
+export CUDA_VISIBLE_DEVICES=0
+python poi_experiments/train_signaling.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 4 --max-train 8 --generate 4 --diffusion-steps 4 --device cuda:0
+python poi_experiments/run_movesim.py --epochs 1 --batch-size 2 --max-batches 2 --generate 3 --window 5 --device cuda:0
+```
+
+GPU 1 终端运行 CoST-Diff、ERTPP、TrajSynVAE 和 MIRAGE。单卡可见时物理 GPU 1 同样映射为进程内的 `cuda:0`：
+
+```bash
+export CUDA_VISIBLE_DEVICES=1
+python poi_experiments/train_costdiff.py --data poi_experiments/data/istanbul_daily --epochs 1 --batch-size 2 --max-train 4 --generate 2 --diffusion-steps 4 --device cuda:0
+python poi_experiments/run_ertpp.py --epochs 1 --batch-size 4 --max-train 16 --generate 3 --device cuda:0
+python poi_experiments/run_trajsynvae.py --epochs 1 --batch-size 4 --max-train 4 --generate 2 --latent-size 8 --device cuda:0
+python poi_experiments/run_mirage.py --epochs 1 --vae-epochs 1 --batch-size 4 --max-train 8 --generate 2 --device cuda:0
+```
+
+Markov、TimeGeo 和 Hawkes 是本适配中的 NumPy 统计模型，不使用 GPU；它们可在任一终端运行，但计算仍在 CPU。若不设置 `CUDA_VISIBLE_DEVICES`，可直接向主模型和深度基线传入 `--device cuda:0` 或 `--device cuda:1`。本机验证环境没有 CUDA，以上 GPU 分配命令尚未在双卡硬件上实跑；已验证的是相同脚本的 CPU 训练／生成路径。
+
+## 当前实跑记录
+
+各成功运行的 `run.json`、`training.json`、生成 JSONL 和权重保存在 `poi_experiments/runs/`，数据和输出目录已由 `.gitignore` 排除。成功运行均检查了生成 POI 是否在训练词表、时间是否位于 24 小时窗内、轨迹与时间长度是否一致。
+
+## 统一训练、生成与指标入口
+
+`run_poi_suite.py` 会按章节顺序调用每个可运行方法的拟合／训练与生成入口，检查新生成的 `generated.jsonl`，随后运行 `evaluate_poi_release.py`。每个方法单独保存日志和 `metrics.json`／`metrics.csv`；套件状态写入 `summary.json`。失败的方法会记录失败原因，其他方法仍继续执行。
+
+本地 CPU 小规模测试：
+
+```bash
+python poi_experiments/run_poi_suite.py --chapter 3 --profile smoke --device cpu
+python poi_experiments/run_poi_suite.py --chapter 4 --profile smoke --device cpu
+```
+
+双 GPU 服务器小规模测试：
+
+```bash
+# GPU 0：SignalingTraj、Markov、MoveSim、TimeGeo
+CUDA_VISIBLE_DEVICES=0 python poi_experiments/run_poi_suite.py --chapter 3 --profile smoke --device cuda:0
+
+# GPU 1：CoST-Diff、ERTPP、TrajSynVAE、MIRAGE、Markov、TimeGeo、Hawkes
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_suite.py --chapter 4 --profile smoke --device cuda:0
+```
+
+其中 Markov、TimeGeo、Hawkes 为 CPU 统计模型，但由相同套件调用。主模型和深度基线使用所选 GPU。`--device cuda:0` 指当前进程可见设备中的 0 号卡；设置 `CUDA_VISIBLE_DEVICES=1` 后，它对应物理 GPU 1。
+
+正式全量运行入口在烟雾测试通过后使用。它默认生成与测试集等量的轨迹，并要求显式给出训练轮数；本命令示例中的轮数需按最终实验设置确认：
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python poi_experiments/run_poi_suite.py --chapter 3 --profile full --epochs 25 --batch-size 64 --device cuda:0
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_suite.py --chapter 4 --profile full --epochs 25 --batch-size 64 --device cuda:0
+```
+
+若只需运行某些方法，可添加 `--methods signaling markov`（第三章）或 `--methods costdiff ertpp`（第四章）。所有结果都写入 `poi_experiments/runs/suite_*`，每个模型的生成物及指标位于其独立运行子目录。`--list` 可查看当前分支适用方法和未适配方法及原因。
+
+## 生成结果和指标适配
+
+所有适配器写出相同的 POI 事件记录：`poi_indices` 是训练集词表中的连续索引，`original_poi_ids` 是原始 POI ID；可用时，`arrival_minutes` 是 24 小时窗口起点后的分钟数，`inter_event_gaps_minutes` 是相邻签到事件的间隔。事件间隔不代表停留时长。评估器核对序列 ID、时间单位、单调性和数组长度，再计算精确重复、黑盒成员信号、空间近重复和稀有转移；时间暴露仅在方法生成了模型时间时计算，条件来源关联仅在输出保留实际条件轨迹索引时计算。
+
+SignalingTraj 只生成地点序列，因此其时间暴露为不适用。MoveSim 的 POI 适配器从训练数据抽样时间作为生成器输入条件，不把它当作模型生成的时间，因此时间暴露也为不适用。无条件基线没有真实条件来源配对，条件来源关联为不适用。MIA ROC-AUC 由训练成员和留出非成员的分数共同计算，不单独归属于留出集。
+
+## POI 实验环境与基线状态
+
+本机已验证的共用环境为 Python 3.10.9、NumPy 1.26.4、PyTorch 2.2.2。GPU 服务器需按已安装 CUDA 版本从 PyTorch 官方渠道安装对应的 2.2.2 wheel，再安装 `requirements-poi-runtime.txt`。各适配方法依赖如下：
+
+Marionette 数据包使用 Python pickle 序列化。预处理器要求显式传入 `--trust-pickle-source`；只对从数据提供方取得并已核实来源的压缩包或解压目录使用该选项。
+
+| 方法 | 主要运行依赖 | 执行设备 |
+| --- | --- | --- |
+| SignalingTraj、CoST-Diff | PyTorch 2.2.2、NumPy | GPU |
+| MoveSim、ERTPP、TrajSynVAE、MIRAGE | PyTorch 2.2.2、NumPy；TrajSynVAE 另需 pandas、matplotlib、tqdm；MoveSim 需 SciPy | GPU |
+| Markov、TimeGeo、Hawkes | NumPy | CPU |
+| POI 预处理与统一指标 | PyTorch、NumPy；指标脚本只需要 NumPy | 预处理可 CPU；指标建议 CPU |
+
+当前已接入第三章 SignalingTraj、Markov、MoveSim、TimeGeo，以及第四章 CoST-Diff、ERTPP、TrajSynVAE、MIRAGE、Markov、TimeGeo、Hawkes。第四章仓库还包含三个当前不能作为本 POI 实验有效基线的实现：RMTPP 现有代码提供训练和下一事件预测接口，没有生成轨迹采样入口；Diff-RNTraj 要求道路网络和道路段轨迹；COLA 要求跨城市源域，而当前选用的实验数据只有伊斯坦布尔。套件不会将这三者静默替换成其他方法。
+
+服务器环境检查和逐方法小规模训练／生成／指标计算尚需在拉取本提交后执行。本 README 中的正式运行命令是后续运行入口，不代表全量实验已经完成。

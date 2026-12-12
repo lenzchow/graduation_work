@@ -5,12 +5,12 @@ import torch.nn as nn
 import torch.nn.functional as F
 from collections import Counter
 
-def std_normal(size):
+def std_normal(size, device=None):
     """
     Generate the standard Gaussian variable of a certain size
     """
 
-    return torch.normal(0, 1, size=size).cuda()
+    return torch.normal(0, 1, size=size, device=device)
 
 def graph_constraint_loss(x0_hat, station_embeddings, adjacency, top_k=8, temperature=0.1):
     """Penalize probability mass assigned to station transitions absent from the training graph."""
@@ -36,8 +36,8 @@ def diff_forward_x0_constraint(net, x, diffusion_hyperparams, SE, spatial_A_tran
     _dh = diffusion_hyperparams
     T, Alpha_bar = _dh["T"], _dh["alpha_bar"]
     batch_size = x.shape[0]
-    diffusion_steps = torch.randint(T, size=(batch_size, 1, 1)).cuda()
-    noise = std_normal(x.shape)
+    diffusion_steps = torch.randint(T, size=(batch_size, 1, 1), device=x.device)
+    noise = std_normal(x.shape, device=x.device)
 
     noisy_x = torch.sqrt(Alpha_bar[diffusion_steps]) * x + torch.sqrt(
         1 - Alpha_bar[diffusion_steps]
@@ -59,7 +59,7 @@ def cal_x0_from_noise_ddpm(net, diffusion_hyperparams, batchsize, length,  featu
     _dh = diffusion_hyperparams
     T, Alpha_bar, Alpha = _dh["T"], _dh["alpha_bar"], _dh["alpha"]
     
-    diff_input = std_normal((batchsize, length, feature))
+    diff_input = std_normal((batchsize, length, feature), device=next(net.parameters()).device)
     
     with torch.no_grad():
         for t in range(T-1, -1, -1):
@@ -71,7 +71,7 @@ def cal_x0_from_noise_ddpm(net, diffusion_hyperparams, batchsize, length,  featu
             diff_input = coeff1 * (diff_input - coeff2 * predict_noise)
             
             if t>0:
-                noise = std_normal(diff_input.shape)
+                noise = std_normal(diff_input.shape, device=diff_input.device)
                 sigma = ( (1 - Alpha_bar[t-1]) / (1 - Alpha_bar[t]) * (1 - Alpha[t]) ) ** 0.5
                 diff_input += sigma * noise
                 

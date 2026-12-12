@@ -9,6 +9,8 @@
 **/privacy_eval/local/
 **/privacy_eval/runs/
 **/privacy_eval/splits/
+poi_experiments/runs/
+poi_experiments/.cache/
 **/membership_map.csv
 **/split_manifest.json
 **/split_audit.json

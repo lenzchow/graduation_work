@@ -8,11 +8,11 @@ from models.model_utils import ProtoHead, moln_tail_nll, sample_moln,freq_kl_los
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-def std_normal(size):
+def std_normal(size, device=None):
     """
     Generate the standard Gaussian variable of a certain size
     """
-    return torch.normal(0, 1, size=size).cuda()
+    return torch.normal(0, 1, size=size, device=device)
 
 def diff_forward_x0_constraint(net, tim_decoder, traj_decoder,
                                sta_seqs, base_station_seqs, x,                      # x: [B,T,F]
@@ -89,7 +89,10 @@ def cal_x0_from_noise_ddpm(net, tim_decoder, traj_decoder, diffusion_hyperparams
 
     _dh = diffusion_hyperparams
     T, Alpha_bar, Alpha = _dh["T"], _dh["alpha_bar"], _dh["alpha"]
-    diff_input = std_normal((batchsize, length, pre_dim + tim_embedding_dim))
+    diff_input = std_normal(
+        (batchsize, length, pre_dim + tim_embedding_dim),
+        device=next(net.parameters()).device,
+    )
 
     with torch.no_grad():
         for t in range(T-1, -1, -1):
@@ -101,7 +104,7 @@ def cal_x0_from_noise_ddpm(net, tim_decoder, traj_decoder, diffusion_hyperparams
             diff_input = coeff1 * (diff_input - coeff2 * predict_noise)
 
             if t > 0:
-                noise = std_normal(diff_input.shape)
+                noise = std_normal(diff_input.shape, device=diff_input.device)
                 sigma = ((1 - Alpha_bar[t-1]) / (1 - Alpha_bar[t]) * (1 - Alpha[t])) ** 0.5
                 diff_input += sigma * noise
 
