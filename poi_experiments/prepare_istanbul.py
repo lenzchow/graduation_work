@@ -275,8 +275,8 @@ def main(default_profile: str | None = None) -> None:
             converted.append(record)
         return converted
 
-    train_records = convert(original_train, "train")
-    test_records = convert(original_test, "test")
+    train_records = convert(train_entries, "train")
+    test_records = convert(test_entries, "test")
     if len(train_records) != len(original_train) or len(test_records) != len(original_test):
         raise RuntimeError("Preprocessing must preserve every source sequence")
     edge_counts = Counter()
