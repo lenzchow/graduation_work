@@ -192,6 +192,7 @@ def main() -> int:
                 "condition_source_status": metrics["condition_source_association"]["status"],
                 "metrics_json": str((metrics_dir / "metrics.json").resolve()),
                 "metrics_csv": str((metrics_dir / "metrics.csv").resolve()),
+                "metric_result_csv": metrics["metric_result_csv"],
                 "log": str(log_path.resolve()),
                 "elapsed_seconds": round(time.monotonic() - started, 2),
             }

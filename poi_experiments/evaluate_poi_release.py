@@ -7,8 +7,10 @@ import argparse
 import csv
 import json
 import math
+import os
 import random
 import statistics
+import tempfile
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +18,137 @@ from pathlib import Path
 import numpy as np
 
 from poi_data import load_prepared
+
+
+METRIC_RESULT_FIELDS = (
+    "created_utc", "chapter", "model", "dataset", "evaluation_unit",
+    "generated_sequences", "mia_roc_auc", "mia_training_candidates", "mia_holdout_candidates",
+    "exact_matching_training_count", "exact_matching_training_rate",
+    "exact_matching_holdout_count", "exact_matching_holdout_rate",
+    "near_duplicate_similarity", "near_duplicate_threshold", "near_duplicate_generated_scored",
+    "near_duplicate_training_matched", "near_duplicate_training_mean",
+    "near_duplicate_training_at_or_above_threshold_rate",
+    "near_duplicate_holdout_matched", "near_duplicate_holdout_mean",
+    "near_duplicate_holdout_at_or_above_threshold_rate",
+    "generated_transitions", "unseen_transition_count", "unseen_transition_rate",
+    "rare_transition_threshold_count", "rare_transition_count", "rare_transition_rate",
+    "temporal_status", "temporal_reason",
+    "temporal_training_matched_generated_sequences", "temporal_training_mean_nearest_gap_mae_minutes",
+    "temporal_training_within_tolerance_rate",
+    "temporal_holdout_matched_generated_sequences", "temporal_holdout_mean_nearest_gap_mae_minutes",
+    "temporal_holdout_within_tolerance_rate", "temporal_tolerance_minutes",
+    "condition_source_status", "condition_source_reason", "condition_source_paired_samples",
+    "condition_source_exact_sequence_match_rate", "condition_source_mean_transition_jaccard",
+    "condition_source_strict_top1_rate", "condition_source_top1_or_tied_rate",
+    "condition_source_rankable_samples", "run_directory",
+)
+
+
+def metric_result_path(chapter: int) -> Path:
+    project_root = Path(__file__).resolve().parents[1]
+    result_dirs = {
+        3: Path("SignalingTraj_exp") / "SignalingTraj" / "results",
+        4: Path("CoST-Diff_exp") / "CoST-Diff" / "results",
+    }
+    if chapter not in result_dirs:
+        raise ValueError(f"Unsupported POI evaluation chapter: {chapter}")
+    return project_root / result_dirs[chapter] / "metric_result.csv"
+
+
+def _project_relative_path(value: str) -> str:
+    path = Path(value).resolve()
+    project_root = Path(__file__).resolve().parents[1]
+    try:
+        return path.relative_to(project_root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _metric_result_row(report: dict) -> dict:
+    mia = report["black_box_membership_probe"]
+    exact = report["exact_repetition"]
+    near = report["spatial_near_duplicate_screen"]
+    near_train = near["training_reference"]
+    near_holdout = near["holdout_reference"]
+    transition = report["transition_exposure"]
+    temporal = report["temporal_exposure"]
+    temporal_train = temporal.get("training_reference", {})
+    temporal_holdout = temporal.get("holdout_reference", {})
+    condition = report["condition_source_association"]
+    return {
+        "created_utc": report["created_utc"],
+        "chapter": report["chapter"],
+        "model": report["model"],
+        "dataset": report["dataset"],
+        "evaluation_unit": report["evaluation_unit"],
+        "generated_sequences": report["data_counts"]["generated_sequences"],
+        "mia_roc_auc": mia.get("roc_auc"),
+        "mia_training_candidates": mia.get("training_candidates"),
+        "mia_holdout_candidates": mia.get("holdout_candidates"),
+        "exact_matching_training_count": exact.get("matching_training_count"),
+        "exact_matching_training_rate": exact.get("matching_training_rate"),
+        "exact_matching_holdout_count": exact.get("matching_holdout_count"),
+        "exact_matching_holdout_rate": exact.get("matching_holdout_rate"),
+        "near_duplicate_similarity": near.get("similarity"),
+        "near_duplicate_threshold": near.get("threshold"),
+        "near_duplicate_generated_scored": near.get("generated_scored"),
+        "near_duplicate_training_matched": near_train.get("matched"),
+        "near_duplicate_training_mean": near_train.get("mean"),
+        "near_duplicate_training_at_or_above_threshold_rate": near_train.get("at_or_above_threshold_rate"),
+        "near_duplicate_holdout_matched": near_holdout.get("matched"),
+        "near_duplicate_holdout_mean": near_holdout.get("mean"),
+        "near_duplicate_holdout_at_or_above_threshold_rate": near_holdout.get("at_or_above_threshold_rate"),
+        "generated_transitions": transition.get("generated_transitions"),
+        "unseen_transition_count": transition.get("unseen_in_training"),
+        "unseen_transition_rate": transition.get("unseen_training_rate"),
+        "rare_transition_threshold_count": transition.get("threshold_count"),
+        "rare_transition_count": transition.get("seen_at_most_threshold_count"),
+        "rare_transition_rate": transition.get("rare_training_transition_rate"),
+        "temporal_status": temporal.get("status"),
+        "temporal_reason": temporal.get("reason"),
+        "temporal_training_matched_generated_sequences": temporal_train.get("matched_generated_sequences"),
+        "temporal_training_mean_nearest_gap_mae_minutes": temporal_train.get("mean_nearest_gap_mae_minutes"),
+        "temporal_training_within_tolerance_rate": temporal_train.get("within_tolerance_rate"),
+        "temporal_holdout_matched_generated_sequences": temporal_holdout.get("matched_generated_sequences"),
+        "temporal_holdout_mean_nearest_gap_mae_minutes": temporal_holdout.get("mean_nearest_gap_mae_minutes"),
+        "temporal_holdout_within_tolerance_rate": temporal_holdout.get("within_tolerance_rate"),
+        "temporal_tolerance_minutes": temporal_train.get("tolerance_minutes", temporal_holdout.get("tolerance_minutes")),
+        "condition_source_status": condition.get("status"),
+        "condition_source_reason": condition.get("reason"),
+        "condition_source_paired_samples": condition.get("paired_samples"),
+        "condition_source_exact_sequence_match_rate": condition.get("exact_sequence_match_rate"),
+        "condition_source_mean_transition_jaccard": condition.get("mean_source_transition_jaccard"),
+        "condition_source_strict_top1_rate": condition.get("strict_top1_rate"),
+        "condition_source_top1_or_tied_rate": condition.get("top1_or_tied_rate"),
+        "condition_source_rankable_samples": condition.get("rankable_samples"),
+        "run_directory": _project_relative_path(report["generated_directory"]),
+    }
+
+
+def _upsert_metric_result(report: dict) -> Path:
+    output_path = metric_result_path(int(report["chapter"]))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    new_row = _metric_result_row(report)
+    rows = []
+    if output_path.is_file():
+        with output_path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if reader.fieldnames and tuple(reader.fieldnames) != METRIC_RESULT_FIELDS:
+                raise ValueError(f"Unexpected metric_result.csv columns in {output_path}")
+            rows = list(reader)
+    rows = [row for row in rows if not (
+        row.get("chapter") == str(new_row["chapter"])
+        and row.get("run_directory") == new_row["run_directory"]
+    )]
+    rows.append(new_row)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8-sig", newline="", dir=output_path.parent,
+                                     delete=False) as stream:
+        temporary_path = Path(stream.name)
+        writer = csv.DictWriter(stream, fieldnames=METRIC_RESULT_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(temporary_path, output_path)
+    return output_path
 
 
 def read_generated(directory: Path, vocabulary_size: int) -> tuple[list[dict], dict]:
@@ -337,6 +470,8 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
             "Transition-set similarity is a near-duplicate screening signal and ignores transition order multiplicity.",
         ],
     }
+    project_root = Path(__file__).resolve().parents[1]
+    report["metric_result_csv"] = metric_result_path(chapter).relative_to(project_root).as_posix()
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     flat_rows = []
@@ -349,6 +484,7 @@ def evaluate(data_dir: Path, generated_dir: Path, chapter: int, output_dir: Path
         writer = csv.writer(stream)
         writer.writerow(("metric", "value"))
         writer.writerows(flat_rows)
+    _upsert_metric_result(report)
     return report
 
 
@@ -366,7 +502,8 @@ def main() -> int:
                       "generated": report["data_counts"]["generated_sequences"],
                       "mia_auc": report["black_box_membership_probe"]["roc_auc"],
                       "metrics_json": str(output / "metrics.json"),
-                      "metrics_csv": str(output / "metrics.csv")}, ensure_ascii=False, indent=2))
+                      "metrics_csv": str(output / "metrics.csv"),
+                      "metric_result_csv": report["metric_result_csv"]}, ensure_ascii=False, indent=2))
     return 0
 
 

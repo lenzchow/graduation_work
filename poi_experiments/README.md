@@ -104,6 +104,8 @@ Markov、TimeGeo 和 Hawkes 是本适配中的 NumPy 统计模型，不使用 GP
 
 `run_poi_suite.py` 会按章节顺序调用每个可运行方法的拟合／训练与生成入口，检查新生成的 `generated.jsonl`，随后运行 `evaluate_poi_release.py`。每个方法单独保存日志和 `metrics.json`／`metrics.csv`；套件状态写入 `summary.json`。失败的方法会记录失败原因，其他方法仍继续执行。
 
+每次单项指标评估成功后，评估器还会按章节更新汇总表：第三章写入 `SignalingTraj_exp/SignalingTraj/results/metric_result.csv`，第四章写入 `CoST-Diff_exp/CoST-Diff/results/metric_result.csv`。路径由仓库根目录下的相对目录构造，不依赖服务器工作目录。每个评估运行占一行；重复评估同一运行会更新该行，不重复追加。CSV 中的 rate 列保留 `[0, 1]` 比例值，缺失指标留空，并通过对应的 `*_status`／`*_reason` 列标明不适用原因。汇总文件由 `.gitignore` 排除，服务器运行时生成，不会把本机烟雾结果提交到仓库。
+
 本地 CPU 小规模测试：
 
 ```bash
