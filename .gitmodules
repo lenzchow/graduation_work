@@ -1,0 +1,12 @@
+[submodule "poi_baselines/upstream/COLA"]
+	path = poi_baselines/upstream/COLA
+	url = https://github.com/Star607/Cross-city-Mobility-Transformer.git
+[submodule "poi_baselines/upstream/Diff-RNTraj"]
+	path = poi_baselines/upstream/Diff-RNTraj
+	url = https://github.com/wtl52656/Diff-RNTraj.git
+[submodule "poi_baselines/upstream/TrajSynVAE"]
+	path = poi_baselines/upstream/TrajSynVAE
+	url = https://github.com/tsinghua-fib-lab/TrajSynVAE.git
+[submodule "poi_baselines/upstream/RMTPP"]
+	path = poi_baselines/upstream/RMTPP
+	url = https://github.com/musically-ut/tf_rmtpp.git
