@@ -150,6 +150,14 @@ def event_times(row: dict) -> np.ndarray:
     return np.asarray(row[key], dtype=np.float64)
 
 
+def event_times_hours(row: dict) -> np.ndarray:
+    if "arrival_hours" in row:
+        return np.asarray(row["arrival_hours"], dtype=np.float64)
+    if "times_hours" in row:
+        return np.asarray(row["times_hours"], dtype=np.float64)
+    return event_times(row) / 60.0
+
+
 def duration_sequences(rows: list[dict]) -> list[np.ndarray]:
     durations = []
     for row in rows:
@@ -201,9 +209,12 @@ def move_time_distribution(rows: list[dict], slot_minutes: int = 10) -> np.ndarr
 def calculate_stay_mse(real_rows: list[dict], generated_rows: list[dict], slot_minutes: int = 10) -> float | None:
     def slot_means(rows: list[dict]) -> np.ndarray:
         buckets = [[] for _ in range(1440 // slot_minutes)]
-        for row, durations in zip(rows, duration_sequences(rows)):
-            slots = (event_times(row) % 1440.0 // slot_minutes).astype(int)
-            for slot, duration in zip(slots, durations):
+        for row in rows:
+            times_hours = event_times_hours(row)
+            durations_hours = np.append(np.diff(times_hours), 0.0)
+            # Keep durations in Istanbul's source unit (hours); convert only for 10-minute slot indexing.
+            slots = (times_hours % 24.0 * 60.0 // slot_minutes).astype(int)
+            for slot, duration in zip(slots, durations_hours):
                 buckets[slot].append(float(duration))
         return np.asarray([np.mean(values) if values else 0.0 for values in buckets])
 
@@ -356,7 +367,7 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
         notes = ["I-rank is computed per trajectory; the source data has no persistent user ID.",
                  "DailyLoc uses 100 bins over [0, 1] and G-rank uses the top 100 global frequencies with 100 bins over [0, 0.05]; both use the CoST-Diff get_js_divergence scaling (0.1 times standard JSD).",
                  "Areacode uses the derived 1-km POI grid because administrative area codes are unavailable; its value is the Jensen-Shannon distance (square root of JSD), matching the CoST-Diff implementation.",
-                 "Duration, Move and Stay follow the CoST-Diff evaluation convention: duration is next-event time minus current-event time (last event=0), Move is the 10-minute arrival-time distribution JSD, and Stay is the unrooted MSE (minute-squared) of mean duration by 10-minute arrival-time slot."]
+                 "Duration, Move and Stay follow the CoST-Diff evaluation convention: duration is next-event time minus current-event time (last event=0), Move is the 10-minute arrival-time distribution JSD, and Stay is the unrooted MSE (hour-squared) of mean duration by 10-minute arrival-time slot."]
         if not time_metric_applicable:
             notes.append("This method does not generate event times; all temporal quality metrics are not applicable.")
 
@@ -386,7 +397,7 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
         "g_rank_histogram_upper_bound": global_bin_upper,
         "spatial_area_resolution": "1-km derived grid",
         "time_semantics": ("CoST-Diff metric convention: per-event duration is next arrival minus current arrival (last event=0); "
-                           "Move is the 10-minute arrival-time distribution JSD; Stay is 10-minute-slot mean-duration MSE"
+                           "Move is the 10-minute arrival-time distribution JSD; Stay is 10-minute-slot mean-duration MSE in hours"
                            if chapter == 4 and time_metric_applicable else
                            "No event-time output; Chapter 4 temporal metrics are not applicable" if chapter == 4 else
                            "Chapter 3 has no temporal quality metrics"),

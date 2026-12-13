@@ -244,7 +244,8 @@ def main(default_profile: str | None = None) -> None:
         converted = []
         for sequence_index, (row, source_file, source_sequence_index) in enumerate(rows):
             original_ids = [int(poi) for poi in row["checkins"]]
-            times = np.asarray(row["arrival_times"], dtype=np.float64) * 60.0
+            times_hours = np.asarray(row["arrival_times"], dtype=np.float64)
+            times = times_hours * 60.0
             if len(original_ids) != len(times):
                 raise ValueError(f"{split} sequence {sequence_index} has mismatched POIs and times")
             if np.any(~np.isfinite(times)) or np.any(times < 0) or np.any(times >= 1440 + 1e-6):
@@ -261,6 +262,7 @@ def main(default_profile: str | None = None) -> None:
                 "source_partition_sequence_index": source_sequence_index,
                 "poi_indices": indices,
                 "original_poi_ids": original_ids,
+                "times_hours": times_hours.tolist(),
                 "times_minutes": times.tolist(),
                 "weekday": weekday,
                 "coordinates": [list(map(float, gps.get(poi, gps.get(str(poi))).split(","))) if isinstance(gps.get(poi, gps.get(str(poi))), str) else list(map(float, gps.get(poi, gps.get(str(poi))))) for poi in original_ids],
