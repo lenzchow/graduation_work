@@ -142,6 +142,23 @@ def run_matches(path: Path, method: str, chapter: int) -> bool:
     return manifest.get("baseline") == method and manifest.get("chapter") == chapter
 
 
+def validate_method_sources(methods: list[str], parser: argparse.ArgumentParser) -> None:
+    source_files = {
+        "diff_rntraj": HERE.parent / "CoST-Diff_exp" / "baselines" / "diff_rntraj" / "models" / "diff_module.py",
+        "cola": HERE.parent / "CoST-Diff_exp" / "baselines" / "cola" / "cola.py",
+    }
+    missing = [method for method in methods if method in source_files and not source_files[method].is_file()]
+    if missing:
+        submodules = [
+            "CoST-Diff_exp/baselines/diff_rntraj" if method == "diff_rntraj" else "CoST-Diff_exp/baselines/cola"
+            for method in missing
+        ]
+        parser.error(
+            "missing upstream baseline source for " + ", ".join(missing) + ". Initialize with: "
+            "git submodule update --init --recursive -- " + " ".join(submodules)
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chapter", type=int, choices=(3, 4), required=True)
@@ -163,6 +180,7 @@ def main() -> int:
     invalid = sorted(set(methods) - set(CHAPTER_METHODS[args.chapter]))
     if invalid:
         parser.error(f"methods not available for chapter {args.chapter}: {', '.join(invalid)}")
+    validate_method_sources(methods, parser)
     if args.profile == "full" and (args.epochs is None or args.epochs < 1):
         parser.error("--profile full requires a positive --epochs value; confirm the selected epoch count before formal runs")
     if args.batch_size < 1 or args.diffusion_steps < 1:

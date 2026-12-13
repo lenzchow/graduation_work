@@ -121,6 +121,12 @@ Markov、TimeGeo 和 Hawkes 是本适配中的 NumPy 统计模型，不使用 GP
 
 `run_poi_suite.py` 会按章节选择相应的数据目录：第3章使用 `data/istanbul_daily/signaling`，第4章使用 `data/istanbul_daily/costdiff`。每个方法完成拟合／训练和生成后，分别计算论文对应的生成质量指标与隐私风险指标，两类结果写入独立目录和 CSV。套件状态写入 `summary.json`。失败的方法会记录失败原因，其他方法仍继续执行。手动指定 `--data` 时，应传入该章节对应的目录。
 
+第4章运行 Diff-RNTraj 或 COLA 前，需初始化对应的上游代码子模块。若未初始化，统一入口会在启动训练前报告缺少的源码和对应命令：
+
+```bash
+git submodule update --init --recursive -- CoST-Diff_exp/baselines/diff_rntraj CoST-Diff_exp/baselines/cola
+```
+
 生成质量结果按章节写入 `SignalingTraj_exp/SignalingTraj/results/metric_result.csv` 或 `CoST-Diff_exp/CoST-Diff/results/metric_result.csv`。汇总 CSV 只保留“模型/方法”列和该章的指标列：第三章为 DailyLoc、G-rank、I-rank、Arealoc；第四章为 DailyLoc、G-rank、Areacode、Duration、Move、Stay。每次运行会更新该模型／方法的一行，详细运行信息仍保存在各次运行目录的 `utility_evaluation/metrics.json` 和 `metrics.csv`。
 
 隐私评估复用 `privacy_eval` 中的成员推断、近重复、时间暴露评估函数和 `summarize_privacy_tables.py` 汇总格式。POI 适配器只负责读取 POI 轨迹及条件来源，并把结果转成既有汇总器可识别的报告结构。结果写入原有位置：`SignalingTraj_exp/SignalingTraj_privacy_table.csv` 和 `CoST-Diff_exp/CoST-Diff_privacy_table.csv`；POI 数据作为 `Marionette Istanbul` 分组追加到既有运营商分组中。每次评估的完整隐私指标仍保存在运行目录的 `privacy_evaluation/metrics.json` 和 `metrics.csv`。生成质量与隐私风险分别汇总，不合并成一个分数。
