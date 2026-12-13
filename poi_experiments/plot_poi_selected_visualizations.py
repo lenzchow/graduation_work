@@ -154,10 +154,14 @@ def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
             page = await browser.new_page(viewport={"width": 1600, "height": 1100}, device_scale_factor=3)
-            await page.goto(html_path.resolve().as_uri(), wait_until="load")
-            await page.wait_for_timeout(6000)
+            await page.goto(html_path.resolve().as_uri(), wait_until="domcontentloaded", timeout=30000)
+            await page.wait_for_timeout(8000)
             for frame in page.frames[1:]:
-                await frame.add_style_tag(content=".leaflet-control-attribution{display:none!important}")
+                try:
+                    await frame.add_style_tag(content=".leaflet-control-attribution{display:none!important}")
+                except Exception:
+                    # A delayed external map resource should not prevent PDF export.
+                    pass
             await page.pdf(
                 path=str(pdf_path), format="A4", landscape=True, print_background=True,
                 margin={"top": "8mm", "right": "8mm", "bottom": "8mm", "left": "8mm"},
