@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from poi_data import batch_by_length, load_prepared, write_jsonl
 from poi_baseline_utils import truncate_at_window_end
+from poi_node2vec import load_or_train_node2vec
 from models.diff_module import diff_CSDI
 from models.model import Diff_RNTraj
 
@@ -45,18 +46,26 @@ def main() -> None:
     parser.add_argument("--max-train", type=int, default=4, help="maximum training sequences per epoch; 0 means all")
     parser.add_argument("--generate", type=int, default=4)
     parser.add_argument("--diffusion-steps", type=int, default=8)
+    parser.add_argument("--rdcl-layers", type=int, default=1)
+    parser.add_argument("--variant", choices=("full", "node2vec", "lstm", "transformer", "context", "kl_loss"), default="full")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()
-    if min(args.epochs, args.batch_size, args.generate, args.diffusion_steps) < 1:
-        parser.error("epochs, batch-size, generate, and diffusion-steps must be positive")
+    if min(args.epochs, args.batch_size, args.generate, args.diffusion_steps, args.rdcl_layers) < 1:
+        parser.error("epochs, batch-size, generate, diffusion-steps, and rdcl-layers must be positive")
 
     data = load_prepared(args.data)
     device = torch.device(args.device)
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     torch.set_num_threads(min(torch.get_num_threads(), 4))
-    embeddings = torch.as_tensor(data.embeddings, dtype=torch.float32, device=device)
+    if args.variant == "node2vec":
+        embedding_array = load_or_train_node2vec(data, dim=64, seed=args.seed)
+        embedding_source = "Node2Vec (p=q=1) on the train-only POI transition graph"
+    else:
+        embedding_array = data.embeddings
+        embedding_source = "train-only VGAE"
+    embeddings = torch.as_tensor(embedding_array, dtype=torch.float32, device=device)
     # CoST's loss expects 1 for a disallowed transition; construct it from train-only edges.
     valid = data.transition > 0
     invalid = (~valid).astype(np.float32)
@@ -73,11 +82,14 @@ def main() -> None:
     beta = torch.linspace(1e-4, 2e-2, args.diffusion_steps, device=device)
     alpha = 1.0 - beta
     diffusion = {"T": args.diffusion_steps, "alpha": alpha, "alpha_bar": torch.cumprod(alpha, dim=0)}
+    module_type = args.variant if args.variant in ("lstm", "transformer") else "none"
+    use_context = args.variant != "context"
     model_args = SimpleNamespace(embedding_hour_dim=64, pre_trained_dim=64, use_fourier=True,
-                                 tim_dec_linear_hid1=64, module_type="none", rdcl=1,
+                                 tim_dec_linear_hid1=64, module_type=module_type, rdcl=args.rdcl_layers,
+                                 use_context=use_context,
                                  tf_nhead=4, tf_layers=1, tf_dropout=0.0)
     denoiser = diff_CSDI(channels=32, inputdim=128, num_steps=args.diffusion_steps,
-                         embedding_dim=64, rdcl=1, args=model_args)
+                         embedding_dim=64, rdcl=args.rdcl_layers, args=model_args)
     model = Diff_RNTraj(denoiser, diffusion, model_args, n_ac=data.category_count + 1,
                         n_dist=data.grid_count + 1, device=device).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4)
@@ -96,7 +108,8 @@ def main() -> None:
             noise, graph, reconstruction, time_loss, frequency = model(
                 forbidden_transition, embeddings, gaps, ids, times, cond_feat, slots, weekdays, real_freq
             )
-            loss = noise + graph + reconstruction + time_loss + 0.5 * frequency
+            spatial_kl_weight = 0.0 if args.variant == "kl_loss" else 0.5
+            loss = noise + graph + reconstruction + time_loss + spatial_kl_weight * frequency
             if not torch.isfinite(loss):
                 raise RuntimeError(f"non-finite CoST-Diff POI loss at epoch {epoch}, length {length}")
             loss.backward()
@@ -119,7 +132,7 @@ def main() -> None:
     time_window_truncated_sequences = 0
     time_window_truncated_events = 0
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_dir = ROOT / "poi_experiments" / "runs" / f"costdiff_istanbul_{stamp}"
+    run_dir = ROOT / "poi_experiments" / "runs" / f"costdiff_{args.variant}_istanbul_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=False)
     torch.save(model.state_dict(), run_dir / "model.pt")
     generated = []
@@ -172,6 +185,12 @@ def main() -> None:
     write_jsonl(run_dir / "generated.jsonl", generated)
     summary = {
         "model": "CoST-Diff",
+        "variant": args.variant,
+        "embedding_source": embedding_source,
+        "denoiser_backbone": module_type,
+        "rdcl_layers": args.rdcl_layers,
+        "context_module_enabled": use_context,
+        "spatial_kl_weight": 0.0 if args.variant == "kl_loss" else 0.5,
         "dataset": "Marionette Istanbul",
         "device": str(device),
         "epochs": args.epochs,

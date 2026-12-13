@@ -306,6 +306,10 @@ class diff_CSDI(nn.Module):
         )
 
         self.cond_film = CondFiLMStatic(H=self.channels)
+        if self.module_type != "none":
+            self.alt_diffusion_projection = nn.Linear(embedding_dim, self.channels)
+            self.alt_global_film = CondFiLMStatic(H=self.channels)
+            self.alt_event_projection = nn.Linear(self.channels, self.channels)
     
     def forward(
         self,
@@ -352,16 +356,19 @@ class diff_CSDI(nn.Module):
             x = torch.sum(torch.stack(skip), dim=0) / math.sqrt(len(skip))
 
     
-        elif self.module_type == "lstm":
+        else:
+            diffusion = self.alt_diffusion_projection(diffusion_emb).expand(-1, x.size(1), -1)
+            x = x + diffusion
+            if cond_global is not None:
+                gamma, beta, gain = self.alt_global_film(cond_global)
+                x = x + gain * (x * gamma + beta)
+            if cond_event is not None:
+                x = x + self.alt_event_projection(cond_event)
+
+        if self.module_type == "lstm":
             x, _ = self.denoiser(x)
-    
-            # 如果你希望 LSTM 也支持条件，可以在这里用 cond_static 融合：
-            # 例如 x = x + cond_projection(cond_static)
-    
         elif self.module_type == "transformer":
             x = self.denoiser(x)
-    
-            # 同理，Transformer 可以通过 cross-attention 融合 cond_static
     
         return self.output_layer(x)
 

@@ -19,6 +19,7 @@ sys.path.insert(0, str(MODEL_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from poi_data import batch_by_length, load_prepared, write_jsonl
+from poi_node2vec import load_or_train_node2vec
 from models.diff_module import diff_CSDI
 from models.model import Diff_RNTraj
 
@@ -31,6 +32,7 @@ def main() -> None:
     parser.add_argument("--max-train", type=int, default=16, help="maximum training sequences per epoch; 0 means all")
     parser.add_argument("--generate", type=int, default=8)
     parser.add_argument("--diffusion-steps", type=int, default=8)
+    parser.add_argument("--variant", choices=("full", "embed", "graph", "node2vec"), default="full")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()
@@ -43,7 +45,16 @@ def main() -> None:
     np.random.seed(args.seed)
     torch.set_num_threads(min(torch.get_num_threads(), 4))
 
-    embeddings = torch.as_tensor(data.embeddings, dtype=torch.float32, device=device)
+    if args.variant == "embed":
+        embedding_array = np.eye(len(data.poi_ids), dtype=np.float32)
+        embedding_source = "POI identity one-hot; VGAE removed"
+    elif args.variant == "node2vec":
+        embedding_array = load_or_train_node2vec(data, dim=64, seed=args.seed)
+        embedding_source = "Node2Vec (p=q=1) on the train-only POI transition graph"
+    else:
+        embedding_array = data.embeddings
+        embedding_source = "train-only VGAE"
+    embeddings = torch.as_tensor(embedding_array, dtype=torch.float32, device=device)
     # The SignalingTraj constraint treats observed directed training transitions as valid.
     adjacency = torch.as_tensor(data.transition > 0, dtype=torch.float32, device=device)
     beta = torch.linspace(1e-4, 2e-2, args.diffusion_steps, device=device)
@@ -63,7 +74,8 @@ def main() -> None:
             indices = torch.as_tensor([row["poi_indices"] for row in rows], dtype=torch.long, device=device)
             optimizer.zero_grad(set_to_none=True)
             noise_loss, graph_loss, x0_loss = model(adjacency, embeddings, indices)
-            loss = noise_loss + graph_loss + x0_loss
+            graph_weight = 0.0 if args.variant == "graph" else 1.0
+            loss = noise_loss + graph_weight * graph_loss + x0_loss
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
@@ -77,7 +89,7 @@ def main() -> None:
         print(f"epoch={epoch}/{args.epochs} batches={len(losses)} mean_loss={np.mean([r['loss'] for r in losses]):.5f}", flush=True)
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_dir = ROOT / "poi_experiments" / "runs" / f"signaling_istanbul_{stamp}"
+    run_dir = ROOT / "poi_experiments" / "runs" / f"signaling_{args.variant}_istanbul_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=False)
     torch.save(model.state_dict(), run_dir / "model.pt")
     lengths = np.asarray([len(row["poi_indices"]) for row in data.train], dtype=np.int64)
@@ -99,6 +111,9 @@ def main() -> None:
     write_jsonl(run_dir / "generated.jsonl", generated)
     summary = {
         "model": "SignalingTraj",
+        "variant": args.variant,
+        "embedding_source": embedding_source,
+        "graph_constraint_weight": 0.0 if args.variant == "graph" else 1.0,
         "dataset": "Marionette Istanbul",
         "device": str(device),
         "epochs": args.epochs,

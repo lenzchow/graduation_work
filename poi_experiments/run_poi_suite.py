@@ -171,6 +171,8 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--generate", type=int, help="defaults to 4 for smoke and the holdout count for full")
     parser.add_argument("--diffusion-steps", type=int, default=500)
+    parser.add_argument("--skip-privacy-evaluation", action="store_true",
+                        help="run training, generation and utility metrics only")
     parser.add_argument("--list", action="store_true", help="list runnable and incompatible methods")
     args = parser.parse_args()
     if args.list:
@@ -232,12 +234,15 @@ def main() -> int:
             privacy_dir = run_dir / "privacy_evaluation"
             privacy = None
             privacy_error = None
-            try:
-                privacy = evaluate_privacy(args.data, run_dir, args.chapter, privacy_dir)
-            except Exception as exc:
-                privacy_error = str(exc)
-            condition_status = privacy["condition_source_association"]["status"] if privacy else "failed"
-            privacy_complete = privacy is not None and condition_status in ("computed", "not_applicable")
+            if not args.skip_privacy_evaluation:
+                try:
+                    privacy = evaluate_privacy(args.data, run_dir, args.chapter, privacy_dir)
+                except Exception as exc:
+                    privacy_error = str(exc)
+            condition_status = privacy["condition_source_association"]["status"] if privacy else (
+                "not_run" if args.skip_privacy_evaluation else "failed")
+            privacy_complete = args.skip_privacy_evaluation or (
+                privacy is not None and condition_status in ("computed", "not_applicable"))
             item = {
                 "method": method,
                 "status": "passed" if privacy_complete else "partial",
@@ -248,7 +253,8 @@ def main() -> int:
                 "utility_metrics_json": str((quality_dir / "metrics.json").resolve()),
                 "utility_metrics_csv": str((quality_dir / "metrics.csv").resolve()),
                 "metric_result_csv": quality["metric_result_csv"],
-                "privacy_status": "computed" if privacy is not None else "failed",
+                "privacy_status": "skipped" if args.skip_privacy_evaluation else (
+                    "computed" if privacy is not None else "failed"),
                 "privacy_error": privacy_error,
                 "mia_roc_auc": privacy["black_box_membership_probe"]["roc_auc"] if privacy else None,
                 "temporal_status": privacy["temporal_exposure"]["status"] if privacy else "failed",

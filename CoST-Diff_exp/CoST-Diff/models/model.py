@@ -22,15 +22,16 @@ class Diff_RNTraj(nn.Module):
         self.embedding_hour_dim = args.embedding_hour_dim
         self.pre_trained_dim = args.pre_trained_dim
         self.use_fourier = args.use_fourier
+        self.use_context = getattr(args, "use_context", True)
         self.device = device
 
         # ===== 条件管理器（★新）=====
-        self.cond_mgr = ConditionManager(
+        self.cond_mgr = (ConditionManager(
             n_ac=n_ac,
             n_dist=n_dist,
             H=self.diff_model.channels,
             d=32
-        )
+        ) if self.use_context else None)
 
         # ===== 时间解码器 =====
         self.tim_decoder = TimeDecoder(
@@ -81,20 +82,20 @@ class Diff_RNTraj(nn.Module):
         # shpae torch.Size([128]) torch.Size([128]) torch.Size([128, 2]) torch.Size([128, 1]) torch.Size([128, 29]) torch.Size([128])
         # print('shpae',start_ac_id.shape,start_dist_id.shape,start_lnglat.shape,src_seq_cond.shape,src_slot_seqs.shape,start_tim.shape)
         # ===== 条件统一生成 =====
-        cond = self.cond_mgr(
-            ac_id=start_ac_id,
-            dist_id=start_dist_id,
-            lnglat=start_lnglat,
-            weekday=src_seq_cond,
-            slot_ids=src_slot_seqs,
-            t0_min=start_tim,
-            L=T
-        )
-
-        # 8) 融合：静态 + 事件级条件
-         # ===== backbone 用的条件（不含 event）=====
-        cond_global = cond["global"] + cond["tod"]
-        cond_event = cond["event"]
+        if self.use_context:
+            cond = self.cond_mgr(
+                ac_id=start_ac_id,
+                dist_id=start_dist_id,
+                lnglat=start_lnglat,
+                weekday=src_seq_cond,
+                slot_ids=src_slot_seqs,
+                t0_min=start_tim,
+                L=T
+            )
+            cond_global = cond["global"] + cond["tod"]
+            cond_event = cond["event"]
+        else:
+            cond_global = cond_event = None
 
         # print('cond["global"].shape,cond["tod"].shape,cond["event"].shape,',cond["global"].shape,cond["tod"].shape,cond["event"].shape)
     
@@ -166,19 +167,20 @@ class Diff_RNTraj(nn.Module):
         )
 
         # 2) 静态 + 序列级条件编码：StaticCond 输出 [B, T, H]
-        cond = self.cond_mgr(
-            ac_id=cond_raw["ac_id"],            # [B]
-            dist_id=cond_raw["dist_id"],        # [B]
-            lnglat=cond_raw["lnglat"],          # [B,2]
-            weekday=cond_raw["weekday"],        # [B]
-            slot_ids=cond_raw["slot"],          # [B,T]
-            t0_min=cond_raw["minute"],          # [B]
-            L=length,
-        )
-    
-        # 4) 合并：静态条件 + 事件级条件
-        cond_global = cond["global"]             # [B, T, H]
-        cond_event = cond['event'] + cond["tod"]
+        if self.use_context:
+            cond = self.cond_mgr(
+                ac_id=cond_raw["ac_id"],
+                dist_id=cond_raw["dist_id"],
+                lnglat=cond_raw["lnglat"],
+                weekday=cond_raw["weekday"],
+                slot_ids=cond_raw["slot"],
+                t0_min=cond_raw["minute"],
+                L=length,
+            )
+            cond_global = cond["global"]
+            cond_event = cond["event"] + cond["tod"]
+        else:
+            cond_global = cond_event = None
         
         # 5) 扩散反推，生成 x0_tim (logλ) 和 x0_road
         spatial_A_trans = torch.as_tensor(

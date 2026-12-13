@@ -185,3 +185,56 @@ Marionette 数据包使用 Python pickle 序列化。预处理器要求显式传
 当前已接入第三章 SignalingTraj、Markov、MoveSim、TimeGeo，以及第四章 CoST-Diff、ERTPP、TrajSynVAE、MIRAGE、Markov、TimeGeo、Hawkes、RMTPP（PyTorch采样适配）、Diff-RNTraj（POI图空间生成适配）和COLA（单城空间序列适配）。Diff-RNTraj未使用道路段和道路专属约束，COLA不进行跨城元学习；两者不生成时间。运行报告及论文分析应使用这些适配名称与边界。
 
 服务器环境检查和逐方法小规模训练／生成／指标计算尚需在拉取本提交后执行。本 README 中的正式运行命令是后续运行入口，不代表全量实验已经完成。
+
+## POI 消融、分布图与超参数分析
+
+`run_poi_ablation.py` 按论文 3.5.2 和 4.5.2 的组件设置逐个训练、生成并计算对应章节的生成质量指标。它不运行隐私攻击，也不会更新正式 `metric_result.csv`。逐次日志、检查点和原始生成序列写入 `poi_experiments/runs/ablation_*/`；便于下载的指标CSV和汇总JSON写入对应章节的 `results/` 目录。完整档使用论文设定的章节参数：第三章扩散步数默认500，第四章使用10层RDCL和800个扩散步；smoke档使用较小参数验证接口。
+
+第三章包含完整模型、直接 POI one-hot（移除 VGAE）、移除转移约束、Node2Vec 替换 VGAE 四项。第四章包含完整模型、Node2Vec 替换 VGAE、LSTM 替换 RDCL、Transformer 替换 RDCL、移除上下文编码、移除空间频率 KL 项六项。LSTM/Transformer 消融会接收与完整模型相同的扩散步和上下文条件。
+
+在服务器激活 `st_new` 并完成依赖安装后，先用 smoke 档检查：
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python poi_experiments/run_poi_ablation.py --chapter 3 --profile smoke --device cuda:0
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_ablation.py --chapter 4 --profile smoke --device cuda:0
+```
+
+小规模通过后运行完整 POI 消融：
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python poi_experiments/run_poi_ablation.py --chapter 3 --profile full --epochs 25 --batch-size 64 --max-train 0 --device cuda:0
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_ablation.py --chapter 4 --profile full --epochs 25 --batch-size 64 --max-train 0 --device cuda:0
+```
+
+第四章的分布图与超参数敏感性单独运行。超参数脚本分别改变一个参数，并固定另一个为论文基准值 `R=10,T=800`；完整档考察 `R={6,8,10,12,15}` 与 `T={300,500,800,1000}`，去重后共训练和生成8组模型。结果曲线按图4.9的字体、双纵轴、绿圆/红三角、图例和网格样式绘制。由于伊斯坦布尔是一个新增数据集，图采用上下两幅子图展示RDCL层数和扩散步数，不复用论文中三个运营商数据集的SP0/SP1/SP2标签。
+
+```bash
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_costdiff_hyperparams.py --profile smoke --device cuda:0
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_costdiff_hyperparams.py --profile full --device cuda:0
+python poi_experiments/plot_poi_distributions.py --data poi_experiments/data/istanbul_daily/costdiff --run-dir <CoST-Diff生成run目录>
+```
+
+消融指标、超参数指标和图分别写入 `poi_istanbul_ch3_ablation_<profile>.csv`、`poi_istanbul_ch4_ablation_<profile>.csv`、`poi_istanbul_ch4_hyperparameters_<profile>.csv` 及其汇总JSON和PNG文件。
+
+新上传的 `paper_work (1).zip` 中，`downstream/signalingtraj/downstream_task.ipynb` 将全部生成轨迹与不同数量的真实轨迹合并训练；`downstream/real_data/downstream_task.ipynb` 则提供只用相同比例真实轨迹训练的对照。POI版适配器按该设计比较合成增广与真实数据基线，使用本项目训练集派生固定验证集，测试集保持独立；POI词表只取训练集，未知POI输入映射到UNK且未知目标不计分。指标是下一地点预测Top-1、Top-5和Top-10准确率。对某个CoST-Diff或基线生成结果运行：
+
+```bash
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_downstream.py \
+  --data poi_experiments/data/istanbul_daily/costdiff \
+  --run-dir <CoST-Diff或基线生成run目录> --profile full --device cuda:0
+```
+
+结果写入该生成目录下的 `downstream/next_poi_metrics.csv`、`next_poi_accuracy.png` 和 `summary.json`。该压缩包未包含超参数分析实现，因此 `run_costdiff_hyperparams.py` 按论文参数表和图4.9重新实现；完整超参数或下游结果需在已有 `costdiff` 数据目录的GPU服务器上运行。本机当前没有PyTorch或对应的80:20数据目录，尚不能报告正式模型训练结果。
+
+## 按论文章节运行伊斯坦布尔补充实验
+
+`run_poi_chapter_experiments.py` 是两个章节的统一入口。第三章运行论文3.5.2中的完整模型和三个消融变体；第四章运行论文4.5.2中的完整模型和五个消融变体、RDCL层数与扩散步数敏感性、十种论文对比方法的下一POI预测，以及空间热力图、小时分布图和代表性轨迹图。第四章会复用同一数据目录下已有的完整十方法生成结果；没有完整结果时才训练生成一次，并只计算生成质量指标，不额外重跑隐私攻击。
+
+在服务器 `st_new` 中按下面两条命令分别启动；两条命令可在不同终端同时运行，逻辑GPU 0会分别映射到物理GPU 0和物理GPU 1：
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python poi_experiments/run_poi_chapter_experiments.py --chapter 3 --profile full --epochs 25 --batch-size 64 --device cuda:0
+CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_chapter_experiments.py --chapter 4 --profile full --epochs 25 --batch-size 64 --device cuda:0
+```
+
+两章的新增CSV、图片和汇总JSON分别集中在 `SignalingTraj_exp/SignalingTraj/results/` 与 `CoST-Diff_exp/CoST-Diff/results/`。第4章结果包括 `poi_istanbul_ch4_ablation_full.csv`、`poi_istanbul_ch4_hyperparameters_full.csv`、`poi_istanbul_ch4_downstream_full.csv`、下游准确率热力图、三类轨迹可视化图及总汇总JSON；已有的 `metric_result.csv` 保持为生成质量总表。训练日志、检查点和原始生成序列仍保存在 `poi_experiments/runs/`，中央 `results/` 目录保存可直接审阅和下载的汇总结果与图片。

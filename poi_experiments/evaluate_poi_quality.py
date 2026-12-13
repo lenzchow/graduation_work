@@ -311,7 +311,8 @@ def upsert_result(path: Path, chapter: int, row: dict) -> None:
     os.replace(temporary, path)
 
 
-def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | None = None) -> dict:
+def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | None = None,
+             update_result_table: bool = True) -> dict:
     data = load_prepared(data_dir)
     generated_rows, metadata = read_rows(run_dir, len(data.poi_ids))
     time_metric_applicable = bool(metadata.get(
@@ -423,8 +424,9 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
             "run_directory": project_relative(run_dir),
         }
         writer.writerow(row)
-    upsert_result(result_path(chapter), chapter, row)
-    report["metric_result_csv"] = project_relative(result_path(chapter))
+    if update_result_table:
+        upsert_result(result_path(chapter), chapter, row)
+        report["metric_result_csv"] = project_relative(result_path(chapter))
     (output_dir / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
@@ -438,6 +440,8 @@ def main() -> int:
     target.add_argument("--suite-summary", type=Path,
                         help="re-evaluate existing run directories listed in a prior suite summary without retraining")
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--no-table-upsert", action="store_true",
+                        help="write per-run metrics without changing the chapter result table")
     args = parser.parse_args()
     data_dir = args.data or Path(__file__).resolve().parent / "data" / "istanbul_daily" / ("signaling" if args.chapter == 3 else "costdiff")
     if args.run_dir:
@@ -452,9 +456,11 @@ def main() -> int:
             parser.error("suite summary contains no existing generated run directories")
     outputs = []
     for run_dir in run_dirs:
-        report = evaluate(data_dir, run_dir, args.chapter, args.output)
+        report = evaluate(data_dir, run_dir, args.chapter, args.output,
+                          update_result_table=not args.no_table_upsert)
         outputs.append({"model": report["model"], "run_directory": report["run_directory"],
-                        "metrics": report["metrics"], "metric_result_csv": report["metric_result_csv"]})
+                        "metrics": report["metrics"],
+                        "metric_result_csv": report.get("metric_result_csv")})
     print(json.dumps(outputs, ensure_ascii=False, indent=2))
     return 0
 
