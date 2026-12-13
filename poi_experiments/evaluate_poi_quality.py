@@ -179,7 +179,7 @@ def move_time_distribution(rows: list[dict], slot_minutes: int = 10) -> np.ndarr
         slots = (times % 1440.0 // slot_minutes).astype(int)
         counts += np.bincount(slots, minlength=len(counts))
         event_count += len(slots)
-    return counts if event_count else None
+    return counts / counts.sum() if event_count else None
 
 
 def calculate_stay_mse(real_rows: list[dict], generated_rows: list[dict], slot_minutes: int = 10) -> float | None:
