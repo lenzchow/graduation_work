@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO, StringIO
 import json
 from pathlib import Path
+from threading import Thread
 
 import folium
 import matplotlib.pyplot as plt
@@ -152,6 +155,10 @@ def normalize_weights(panel_weights: dict[str, list[list[float]]]) -> tuple[dict
 def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
     from playwright.async_api import async_playwright
 
+    class QuietHandler(SimpleHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:
+            pass
+
     async def render() -> bytes:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
@@ -159,7 +166,10 @@ def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
                 page = await browser.new_page(
                     viewport={"width": 1400, "height": 990}, device_scale_factor=3
                 )
-                await page.goto(html_path.resolve().as_uri(), wait_until="domcontentloaded", timeout=30000)
+                await page.goto(
+                    f"http://127.0.0.1:{server.server_port}/{html_path.name}",
+                    wait_until="domcontentloaded", timeout=30000,
+                )
                 frames = page.frames[1:]
 
                 async def wait_for_basemap(frame) -> None:
@@ -174,8 +184,8 @@ def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
                         )
                     except Exception as exc:
                         raise RuntimeError(
-                            "OpenStreetMap background tiles did not load. Check that the server can reach "
-                            "tile.openstreetmap.org; the HTML maps were saved."
+                            "OpenStreetMap background tiles did not load from tile.openstreetmap.org. "
+                            "Check the server's outbound HTTPS access; the HTML maps were saved."
                         ) from exc
 
                 await asyncio.gather(*(wait_for_basemap(frame) for frame in frames))
@@ -187,14 +197,23 @@ def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
                 await browser.close()
 
     try:
-        screenshot = asyncio.run(render())
-        image = plt.imread(BytesIO(screenshot))
-        figure = plt.figure(figsize=(11.6929, 8.2677), frameon=False)
-        axis = figure.add_axes([0, 0, 1, 1])
-        axis.imshow(image, interpolation="nearest", aspect="auto")
-        axis.set_axis_off()
-        figure.savefig(pdf_path, format="pdf", dpi=360, bbox_inches=None, pad_inches=0)
-        plt.close(figure)
+        handler = partial(QuietHandler, directory=str(html_path.resolve().parent))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server_thread = Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        try:
+            screenshot = asyncio.run(render())
+            image = plt.imread(BytesIO(screenshot))
+            figure = plt.figure(figsize=(11.6929, 8.2677), frameon=False)
+            axis = figure.add_axes([0, 0, 1, 1])
+            axis.imshow(image, interpolation="nearest", aspect="auto")
+            axis.set_axis_off()
+            figure.savefig(pdf_path, format="pdf", dpi=360, bbox_inches=None, pad_inches=0)
+            plt.close(figure)
+        finally:
+            server.shutdown()
+            server.server_close()
+            server_thread.join()
     except Exception as exc:
         raise RuntimeError(
             f"Could not capture the Folium heatmap with its basemap and export it to PDF: {exc}"
@@ -239,7 +258,7 @@ def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output
                               tiles=None, zoom_control=False, control_scale=False,
                               width="100%", height="100%", prefer_canvas=True)
         folium.TileLayer(
-            tiles="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+            tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
             attr='© OpenStreetMap contributors <a href="https://www.openstreetmap.org/copyright">ODbL</a>',
             name="OpenStreetMap",
         ).add_to(map_view)
