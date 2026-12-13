@@ -354,7 +354,8 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
         stay_mse = (calculate_stay_mse(reference_rows, generated_rows)
                     if time_metric_applicable else None)
         notes = ["I-rank is computed per trajectory; the source data has no persistent user ID.",
-                 "Areacode uses the derived 1-km POI grid because administrative area codes are unavailable; its value is the Jensen-Shannon distance, matching the CoST-Diff implementation.",
+                 "DailyLoc uses 100 bins over [0, 1] and G-rank uses the top 100 global frequencies with 100 bins over [0, 0.05]; both use the CoST-Diff get_js_divergence scaling (0.1 times standard JSD).",
+                 "Areacode uses the derived 1-km POI grid because administrative area codes are unavailable; its value is the Jensen-Shannon distance (square root of JSD), matching the CoST-Diff implementation.",
                  "Duration, Move and Stay follow the CoST-Diff evaluation convention: duration is next-event time minus current-event time (last event=0), Move is the 10-minute arrival-time distribution JSD, and Stay is the unrooted MSE (minute-squared) of mean duration by 10-minute arrival-time slot."]
         if not time_metric_applicable:
             notes.append("This method does not generate event times; all temporal quality metrics are not applicable.")
@@ -378,7 +379,9 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
             "Stay_MSE": stay_mse,
         },
         "metric_notes": notes,
-        "daily_loc_formula": "per-trajectory unique-POI fraction, matching the current metric implementation",
+        "daily_loc_formula": ("per-trajectory unique-POI fraction; 100 bins over [0, 1] and CoST-Diff get_js_divergence scaling (0.1 times standard JSD)"
+                              if chapter == 4 else
+                              "per-trajectory unique-POI fraction, matching the current metric implementation"),
         "rank_scope": "top 100 rank-frequency profiles",
         "g_rank_histogram_upper_bound": global_bin_upper,
         "spatial_area_resolution": "1-km derived grid",
