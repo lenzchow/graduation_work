@@ -163,7 +163,7 @@ CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_poi_suite.py --chapter 4 --pro
 
 所有适配器写出相同的 POI 事件记录：`poi_indices` 是训练集词表中的连续索引，`original_poi_ids` 是原始 POI ID；可用时，`arrival_minutes` 是 24 小时窗口起点后的分钟数，`inter_event_gaps_minutes` 是相邻签到事件的间隔。事件间隔不代表停留时长。
 
-`evaluate_poi_quality.py` 计算第三章的 DailyLoc、G-rank、I-rank、Arealoc，以及第四章的 DailyLoc、G-rank、Areacode、Duration、Move、Stay。Istanbul没有持久用户ID，因此I-rank按轨迹记录计算；空间区域指标使用由POI坐标构造的1 km网格。Move按生成与真实轨迹中的相邻签到事件间隔计算。表4.2将Duration定义为相邻访问间的停留时间；Istanbul数据只有签到到达事件，没有离开时间或停留时长标注，因此Duration和Stay均为N/A，不以签到间隔或整条轨迹的首末签到跨度代替停留时间。COLA和Diff-RNTraj不生成时间，故三项时间指标均为N/A，其空间指标仍正常计算。越过24小时边界时，保留边界内事件，并同步截断对应的POI后缀，不压缩签到间隔。真实参照使用留出测试集，含训练词表外POI的测试轨迹不参与计算。
+`evaluate_poi_quality.py` 计算第三章的 DailyLoc、G-rank、I-rank、Arealoc，以及第四章的 DailyLoc、G-rank、Areacode、Duration、Move、Stay。Istanbul没有持久用户ID，因此I-rank按轨迹记录计算；空间区域指标使用由POI坐标构造的1 km网格。第四章三项时间指标沿用CoST-Diff评价实现：每个事件的Duration由下一次到达时间减去当前到达时间得到，轨迹末事件Duration记为0；Move按10分钟时隙统计到达时刻分布并计算JSD；Stay按到达时刻所属的10分钟时隙，比较平均Duration并计算MSE。该Duration是CoST-Diff评价中的事件间隔口径。COLA和Diff-RNTraj不生成时间，故三项时间指标均为N/A，其空间指标仍正常计算。越过24小时边界时，保留边界内事件，并同步截断对应的POI后缀，不压缩签到间隔。真实参照使用留出测试集，含训练词表外POI的测试轨迹不参与计算。
 
 `evaluate_poi_release.py` 独立计算精确重复、成员推断、空间近重复、稀有转移、时间暴露和条件来源关联。时间暴露仅在方法生成模型时间时计算；条件来源关联仅在输出保留实际条件轨迹索引时计算。
 

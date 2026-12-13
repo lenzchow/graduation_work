@@ -21,7 +21,7 @@ RUN_FIELDS = (
     "created_utc", "chapter", "model", "dataset", "reference_split",
     "generated_sequences", "reference_sequences", "reference_oov_sequences_skipped",
     "daily_loc_jsd", "g_rank_jsd", "i_rank_jsd", "spatial_area_metric",
-    "spatial_area_jsd", "move_interevent_jsd", "duration_jsd", "stay_mse",
+    "spatial_area_jsd", "move_jsd", "duration_jsd", "stay_mse",
     "metric_notes", "run_directory",
 )
 TABLE_FIELDS = {
@@ -129,16 +129,71 @@ def area_profile(sequences: list[list[int]], grid_ids: np.ndarray) -> np.ndarray
     return [int(grid_ids[poi]) for sequence in sequences for poi in sequence]
 
 
-def interevent_profile(rows: list[dict], bins: int = 144) -> np.ndarray | None:
-    gaps = []
+def event_times(row: dict) -> np.ndarray:
+    key = "arrival_minutes" if "arrival_minutes" in row else "times_minutes"
+    return np.asarray(row[key], dtype=np.float64)
+
+
+def duration_sequences(rows: list[dict]) -> list[np.ndarray]:
+    durations = []
     for row in rows:
-        times = row.get("arrival_minutes", row.get("times_minutes"))
-        if times is None:
-            return None
-        gaps.extend(float(b) - float(a) for a, b in zip(times, times[1:]))
-    if not gaps:
+        times = event_times(row)
+        durations.append(np.append(np.diff(times), 0.0))
+    return durations
+
+
+def costdiff_jsd(left: np.ndarray, right: np.ndarray) -> float:
+    left = np.asarray(left, dtype=np.float64) + 1e-8
+    right = np.asarray(right, dtype=np.float64) + 1e-8
+    middle = 0.5 * (left + right)
+    return float(0.5 * np.sum(left * np.log(left / middle))
+                 + 0.5 * np.sum(right * np.log(right / middle)))
+
+
+def calculate_duration_jsd(real_rows: list[dict], generated_rows: list[dict], bins: int = 50) -> float | None:
+    real = np.concatenate(duration_sequences(real_rows))
+    generated = np.concatenate(duration_sequences(generated_rows))
+    real = real[real > 0]
+    generated = generated[generated > 0]
+    if not real.size or not generated.size:
         return None
-    return np.histogram(np.asarray(gaps), bins=bins, range=(0.0, 1440.0))[0].astype(np.float64)
+    low = float(real.min())
+    high = float(np.percentile(real, 95))
+    padding = (high - low) / 200.0
+    limits = (low - padding, high + padding)
+    if limits[0] == limits[1]:
+        limits = (limits[0] - 0.5, limits[1] + 0.5)
+
+    def distribution(values: np.ndarray) -> np.ndarray:
+        counts = np.histogram(values, bins=bins, range=limits)[0].astype(np.float64)
+        return counts / counts.sum() if counts.sum() else np.full(bins, 1.0 / bins)
+
+    return costdiff_jsd(distribution(generated), distribution(real))
+
+
+def move_time_distribution(rows: list[dict], slot_minutes: int = 10) -> np.ndarray | None:
+    counts = np.zeros(1440 // slot_minutes, dtype=np.float64)
+    event_count = 0
+    for row in rows:
+        times = event_times(row)
+        slots = (times % 1440.0 // slot_minutes).astype(int)
+        counts += np.bincount(slots, minlength=len(counts))
+        event_count += len(slots)
+    return counts if event_count else None
+
+
+def calculate_stay_mse(real_rows: list[dict], generated_rows: list[dict], slot_minutes: int = 10) -> float | None:
+    def slot_means(rows: list[dict]) -> np.ndarray:
+        buckets = [[] for _ in range(1440 // slot_minutes)]
+        for row, durations in zip(rows, duration_sequences(rows)):
+            slots = (event_times(row) % 1440.0 // slot_minutes).astype(int)
+            for slot, duration in zip(slots, durations):
+                buckets[slot].append(float(duration))
+        return np.asarray([np.mean(values) if values else 0.0 for values in buckets])
+
+    real_means = slot_means(real_rows)
+    generated_means = slot_means(generated_rows)
+    return float(np.mean((real_means - generated_means) ** 2))
 
 
 def project_relative(path: Path) -> str:
@@ -186,7 +241,7 @@ def table_row(chapter: int, row: dict) -> dict:
         values.update({
             "Areacode": value_or_na(row["spatial_area_jsd"]),
             "Duration": value_or_na(row["duration_jsd"]),
-            "Move": value_or_na(row["move_interevent_jsd"]),
+            "Move": value_or_na(row.get("move_jsd", row.get("move_interevent_jsd"))),
             "Stay": value_or_na(row["stay_mse"]),
         })
     return values
@@ -212,7 +267,7 @@ def upsert_result(path: Path, chapter: int, row: dict) -> None:
                         "i_rank_jsd": item.get("i_rank_jsd"),
                         "spatial_area_jsd": item.get("spatial_area_jsd"),
                         "duration_jsd": item.get("duration_jsd"),
-                        "move_interevent_jsd": item.get("move_interevent_jsd"),
+                        "move_jsd": item.get("move_jsd", item.get("move_interevent_jsd")),
                         "stay_mse": item.get("stay_mse"),
                     }
                     latest[label] = table_row(chapter, legacy)
@@ -259,15 +314,17 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
                  "Arealoc uses the derived 1-km POI grid because administrative area codes are unavailable.",
                  "Chapter 3 has no temporal quality metric."]
     else:
-        real_move = interevent_profile(reference_rows) if time_metric_applicable else None
-        generated_move = interevent_profile(generated_rows) if time_metric_applicable else None
-        move_jsd = jsd(real_move, generated_move) if real_move is not None and generated_move is not None else None
-        duration_jsd = None
-        stay_mse = None
+        real_move = move_time_distribution(reference_rows) if time_metric_applicable else None
+        generated_move = move_time_distribution(generated_rows) if time_metric_applicable else None
+        move_jsd = (costdiff_jsd(generated_move, real_move)
+                    if real_move is not None and generated_move is not None else None)
+        duration_jsd = (calculate_duration_jsd(reference_rows, generated_rows)
+                        if time_metric_applicable else None)
+        stay_mse = (calculate_stay_mse(reference_rows, generated_rows)
+                    if time_metric_applicable else None)
         notes = ["I-rank is computed per trajectory; the source data has no persistent user ID.",
                  "Areacode uses the derived 1-km POI grid because administrative area codes are unavailable.",
-                 "Move is evaluated as the JSD of check-in inter-event intervals; these are not dwell or physical travel durations.",
-                 "Duration and Stay require dwell-time observations; the Istanbul check-in records contain arrival events but no dwell-time annotations."]
+                 "Duration, Move and Stay follow the CoST-Diff evaluation convention: duration is next-event time minus current-event time (last event=0), Move is the 10-minute arrival-time distribution JSD, and Stay is the MSE of mean duration by 10-minute arrival-time slot."]
         if not time_metric_applicable:
             notes.append("This method does not generate event times; all temporal quality metrics are not applicable.")
 
@@ -285,7 +342,7 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
             "G-rank_JSD": global_jsd,
             "I-rank_JSD_trajectory_level": individual_jsd,
             area_name: area_jsd,
-            "Move_interevent_JSD": move_jsd,
+            "Move_time_of_day_JSD": move_jsd,
             "Duration_JSD": duration_jsd,
             "Stay_MSE": stay_mse,
         },
@@ -294,7 +351,11 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
         "rank_scope": "top 100 rank-frequency profiles",
         "g_rank_histogram_upper_bound": global_bin_upper,
         "spatial_area_resolution": "1-km derived grid",
-        "time_semantics": "Move uses inter-check-in intervals; Duration and Stay require dwell-time observations unavailable in this dataset",
+        "time_semantics": ("CoST-Diff metric convention: per-event duration is next arrival minus current arrival (last event=0); "
+                           "Move is the 10-minute arrival-time distribution JSD; Stay is 10-minute-slot mean-duration MSE"
+                           if chapter == 4 and time_metric_applicable else
+                           "No event-time output; Chapter 4 temporal metrics are not applicable" if chapter == 4 else
+                           "Chapter 3 has no temporal quality metrics"),
         "run_directory": str(run_dir.resolve()),
     }
     output_dir = output_dir or (run_dir / "utility_evaluation")
@@ -312,7 +373,7 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
             "reference_oov_sequences_skipped": skipped_oov, "daily_loc_jsd": daily_jsd,
             "g_rank_jsd": global_jsd, "i_rank_jsd": individual_jsd,
             "spatial_area_metric": area_name, "spatial_area_jsd": area_jsd,
-            "move_interevent_jsd": move_jsd, "duration_jsd": duration_jsd,
+            "move_jsd": move_jsd, "duration_jsd": duration_jsd,
             "stay_mse": stay_mse, "metric_notes": "; ".join(notes),
             "run_directory": project_relative(run_dir),
         }
