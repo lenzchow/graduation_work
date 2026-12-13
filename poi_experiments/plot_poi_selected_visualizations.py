@@ -153,28 +153,43 @@ def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
     async def render() -> None:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
-            page = await browser.new_page(viewport={"width": 1600, "height": 1100}, device_scale_factor=3)
-            await page.goto(html_path.resolve().as_uri(), wait_until="domcontentloaded", timeout=30000)
-            await page.wait_for_timeout(8000)
-            for frame in page.frames[1:]:
-                try:
+            try:
+                page = await browser.new_page(viewport={"width": 1600, "height": 1100}, device_scale_factor=3)
+                await page.goto(html_path.resolve().as_uri(), wait_until="domcontentloaded", timeout=30000)
+                frames = page.frames[1:]
+
+                async def wait_for_basemap(frame) -> None:
+                    try:
+                        await frame.wait_for_function(
+                            """() => {
+                                const tiles = Array.from(document.querySelectorAll('img.leaflet-tile'));
+                                const loaded = tiles.filter(tile => tile.complete && tile.naturalWidth > 0).length;
+                                return tiles.length >= 4 && loaded >= Math.ceil(tiles.length * 0.9);
+                            }""",
+                            timeout=60000,
+                        )
+                    except Exception as exc:
+                        raise RuntimeError(
+                            "OpenStreetMap background tiles did not load. Check that the server can reach "
+                            "tile.openstreetmap.org; the HTML maps were saved."
+                        ) from exc
+
+                await asyncio.gather(*(wait_for_basemap(frame) for frame in frames))
+                for frame in frames:
                     await frame.add_style_tag(content=".leaflet-control-attribution{display:none!important}")
-                except Exception:
-                    # A delayed external map resource should not prevent PDF export.
-                    pass
-            await page.pdf(
-                path=str(pdf_path), format="A4", landscape=True, print_background=True,
-                margin={"top": "8mm", "right": "8mm", "bottom": "8mm", "left": "8mm"},
-            )
-            await browser.close()
+                await page.wait_for_timeout(1000)
+                await page.pdf(
+                    path=str(pdf_path), format="A4", landscape=True, print_background=True,
+                    margin={"top": "8mm", "right": "8mm", "bottom": "8mm", "left": "8mm"},
+                )
+            finally:
+                await browser.close()
 
     try:
         asyncio.run(render())
     except Exception as exc:
         raise RuntimeError(
-            "Could not export the Folium heatmap figure to PDF. Install the pinned visualization requirements "
-            "and Chromium with `python -m pip install -r poi_experiments/requirements-poi-visualization.txt` "
-            "followed by `python -m playwright install chromium`; the HTML maps were saved."
+            f"Could not export the Folium heatmap figure to PDF: {exc}"
         ) from exc
 
 
