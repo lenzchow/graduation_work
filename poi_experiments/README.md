@@ -223,16 +223,16 @@ python poi_experiments/plot_poi_selected_visualizations.py \
   --output-dir CoST-Diff_exp/CoST-Diff/results
 ```
 
-首次运行前在当前环境安装绘图依赖和Chromium：
+首次运行前在当前环境安装绘图依赖和Chromium。服务器系统为Ubuntu 18.04，Playwright从1.42开始不再支持该系统，因此使用仍支持旧系统浏览器构建的1.41.2；不要升级到最新版Playwright。
 
 ```bash
 python -m pip install -r poi_experiments/requirements-poi-visualization.txt
 python -m playwright install chromium
 ```
 
-空间图直接沿用压缩包中`paper_work/vis_traj/real_data/vis_traj.py`的Folium热力图流程：将相同POI坐标（保留5位小数）聚合为访问次数，按共同的第99百分位上限裁剪显示权重，再作0.6次幂拉伸并使用相同渐变色。由于Istanbul数据是离散POI签到，图中不使用运营商ROI、基站网格、基站参照点或点数截断；四个面板共享由本次数据范围计算的边界和权重尺度，热力核半径与模糊范围设为12和10像素。底图采用OpenStreetMap，并保留署名。
+空间图直接沿用压缩包中`paper_work/vis_traj/real_data/vis_traj.py`的Folium热力图流程：将相同POI坐标（保留5位小数）聚合为访问次数，按共同的第99百分位上限裁剪显示权重，再作0.6次幂拉伸并使用相同渐变色。由于Istanbul数据是离散POI签到，图中不使用运营商ROI、基站网格、基站参照点或点数截断；四个面板共享由本次数据范围计算的边界和权重尺度，热力核半径与模糊范围设为12和10像素。底图采用OpenStreetMap，并保留署名。空间结果同时保存为可交互HTML和单页PDF；小时分布图按截图形式比较真实测试轨迹与CoST-Diff生成轨迹，使用归一化小时点数的蓝橙并列柱，并保存为内嵌矢量SVG的HTML和矢量PDF，不再输出PNG。PDF中的底图瓦片和Folium热力层按浏览器打印页面栅格化，文字、标题和图表线条保留PDF矢量元素。
 
-小时图按照第四章“每小时轨迹点数量分布”的定义，对真实测试集和三种生成结果分别统计0至23时每个一小时区间的轨迹点原始数量，不归一化为比例。压缩包中未找到小时分布绘图单元，因此此图沿用第四章的计数定义和项目现有Matplotlib折线图样式。输出包括`poi_istanbul_ch4_spatial_heatmaps_selected.png`、可交互的`poi_istanbul_ch4_spatial_heatmaps_selected.html`、`poi_istanbul_ch4_hourly_distribution_selected.png`和`poi_istanbul_ch4_selected_visualizations_summary.json`；单图地图HTML保存在`poi_istanbul_spatial_maps/`子目录。
+小时图以各自数据集的轨迹点总数归一化，统计0至23时各小时点数占比；它只比较真实测试集和CoST-Diff生成结果，图例、坐标轴、颜色、并列柱与`(c) SP3`子图标注按用户提供的第四章样图设置。输出包括`poi_istanbul_ch4_spatial_heatmaps_selected.pdf`、可交互的`poi_istanbul_ch4_spatial_heatmaps_selected.html`、`poi_istanbul_ch4_hourly_distribution_selected.pdf`、内嵌矢量图的`poi_istanbul_ch4_hourly_distribution_selected.html`和`poi_istanbul_ch4_selected_visualizations_summary.json`；单图地图HTML保存在`poi_istanbul_spatial_maps/`子目录。
 
 消融指标、超参数指标和图分别写入 `poi_istanbul_ch3_ablation_<profile>.csv`、`poi_istanbul_ch4_ablation_<profile>.csv`、`poi_istanbul_ch4_hyperparameters_<profile>.csv` 及其汇总JSON和PNG文件。
 

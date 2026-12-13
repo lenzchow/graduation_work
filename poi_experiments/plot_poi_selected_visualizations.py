@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from io import BytesIO
+from io import StringIO
 import json
 from pathlib import Path
 
@@ -13,8 +13,7 @@ import folium
 import matplotlib.pyplot as plt
 import numpy as np
 from folium.plugins import HeatMap
-from matplotlib.ticker import MaxNLocator
-from PIL import Image
+from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 
 from poi_data import load_prepared
 
@@ -148,27 +147,30 @@ def normalize_weights(panel_weights: dict[str, list[list[float]]]) -> tuple[dict
     return normalized, cap
 
 
-def render_spatial_png(html_path: Path, png_path: Path) -> None:
+def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
     from playwright.async_api import async_playwright
 
     async def render() -> None:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
-            page = await browser.new_page(viewport={"width": 2000, "height": 1020}, device_scale_factor=1.5)
+            page = await browser.new_page(viewport={"width": 1600, "height": 1100}, device_scale_factor=3)
             await page.goto(html_path.resolve().as_uri(), wait_until="load")
-            await page.wait_for_timeout(4000)
+            await page.wait_for_timeout(6000)
             for frame in page.frames[1:]:
                 await frame.add_style_tag(content=".leaflet-control-attribution{display:none!important}")
-            screenshot = await page.screenshot(full_page=True)
-            Image.open(BytesIO(screenshot)).save(png_path, dpi=(300, 300))
+            await page.pdf(
+                path=str(pdf_path), format="A4", landscape=True, print_background=True,
+                margin={"top": "8mm", "right": "8mm", "bottom": "8mm", "left": "8mm"},
+            )
             await browser.close()
 
     try:
         asyncio.run(render())
     except Exception as exc:
         raise RuntimeError(
-            "Could not render the Folium heatmap figure to PNG. Install the visualization requirements "
-            "and Chromium with `python -m playwright install chromium`; the HTML maps were saved."
+            "Could not export the Folium heatmap figure to PDF. Install the pinned visualization requirements "
+            "and Chromium with `python -m pip install -r poi_experiments/requirements-poi-visualization.txt` "
+            "followed by `python -m playwright install chromium`; the HTML maps were saved."
         ) from exc
 
 
@@ -215,17 +217,22 @@ def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output
     composite_html = output / "poi_istanbul_ch4_spatial_heatmaps_selected.html"
     composite_html.write_text(
         "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
-        "html,body{margin:0;background:white;font-family:'Times New Roman',serif;}"
-        ".grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding:12px;}"
-        "section{min-width:0;}iframe{display:block;width:100%;height:460px;border:0;}"
-        ".caption{text-align:center;font-size:24px;line-height:1.15;padding:2px 0 4px;}"
-        ".credit{text-align:right;font:12px Arial,sans-serif;padding:0 14px 8px;}"
+        "html,body{margin:0;width:100%;height:100%;background:white;font-family:'Times New Roman',serif;}"
+        ".grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;"
+        "gap:10px 14px;padding:10px;height:calc(100vh - 36px);box-sizing:border-box;}"
+        "section{min-width:0;min-height:0;display:flex;flex-direction:column;}"
+        "iframe{display:block;width:100%;flex:1;min-height:0;border:0;}"
+        ".caption{text-align:center;font-size:18px;line-height:1.15;padding:2px 0 3px;}"
+        ".credit{text-align:right;font:10px Arial,sans-serif;padding:0 10px 3px;}"
+        "@page{size:A4 landscape;margin:8mm;}"
+        "@media print{.grid{height:calc(100vh - 28px);padding:0;gap:6px 9px;}"
+        ".caption{font-size:12pt;padding:1px 0 2px;}.credit{font-size:7pt;padding:0;}}"
         "</style></head><body><div class=\"grid\">"
         f"{cards}</div><div class=\"credit\">© OpenStreetMap contributors — openstreetmap.org/copyright</div></body></html>",
         encoding="utf-8",
     )
-    path = output / "poi_istanbul_ch4_spatial_heatmaps_selected.png"
-    render_spatial_png(composite_html, path)
+    path = output / "poi_istanbul_ch4_spatial_heatmaps_selected.pdf"
+    render_spatial_pdf(composite_html, path)
     return path, {
         "common_bounds_lat_lon": bounds,
         "spatial_weight_clip_count": cap,
@@ -239,7 +246,7 @@ def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output
     }
 
 
-def plot_hourly(reference: list[dict], generated: dict[str, list[dict]], output: Path) -> Path:
+def plot_hourly(reference: list[dict], generated: dict[str, list[dict]], output: Path) -> tuple[Path, Path]:
     plt.rcParams.update({
         "font.family": "serif",
         "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
@@ -248,38 +255,46 @@ def plot_hourly(reference: list[dict], generated: dict[str, list[dict]], output:
     })
     reference_minutes = event_times(reference, generated=False)
     reference_counts = np.histogram(reference_minutes / 60.0, bins=np.arange(25))[0]
-    hours = np.arange(24) + 0.5
+    reference_counts = reference_counts / reference_counts.sum()
+    generated_minutes = event_times(generated["costdiff"], generated=True)
+    generated_counts = np.histogram(generated_minutes / 60.0, bins=np.arange(25))[0]
+    generated_counts = generated_counts / generated_counts.sum()
+    hours = np.arange(24)
 
     fig, axis = plt.subplots(figsize=(8.4, 4.6))
-    axis.plot(hours, reference_counts, color="#222222", linewidth=2.0,
-              label="Real trajectories")
-    styles = {
-        "costdiff": "#d62728",
-        "mirage": "#1f77b4",
-        "ertpp": "#2ca02c",
-    }
-    for method, method_name in METHODS.items():
-        generated_minutes = event_times(generated[method], generated=True)
-        generated_counts = np.histogram(generated_minutes / 60.0, bins=np.arange(25))[0]
-        color = styles[method]
-        axis.plot(hours, generated_counts, color=color, linewidth=1.4,
-                  label=method_name)
-
-    axis.set_xlim(0, 24)
+    width = 0.34
+    axis.bar(hours - width / 2, reference_counts, width=width, color="#2874e8",
+             label="Real Data", zorder=3)
+    axis.bar(hours + width / 2, generated_counts, width=width, color="#ff7f24",
+             label="Synthesis Data", zorder=3)
+    axis.set_xlim(-0.75, 24.25)
     axis.set_xticks(np.arange(0, 25, 2))
-    axis.set_xlabel("Hour of day")
-    axis.set_ylabel("Number of trajectory points")
-    axis.yaxis.set_major_locator(MaxNLocator(integer=True))
+    axis.set_xlabel("Time (hour)")
+    axis.set_ylabel("Trajectory Point Count")
+    axis.yaxis.set_major_locator(MaxNLocator(nbins=4))
+    axis.yaxis.set_major_formatter(FormatStrFormatter("%.4f"))
     axis.grid(axis="y", linestyle="--", linewidth=0.6, color="#c9c9c9", alpha=0.8)
     axis.set_axisbelow(True)
-    axis.legend(loc="upper center", bbox_to_anchor=(0.5, 1.18), ncol=4,
-                frameon=False, fontsize=11, handlelength=1.7, columnspacing=1.5)
-    fig.subplots_adjust(left=0.13, right=0.985, top=0.84, bottom=0.17)
+    axis.legend(loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=2,
+                frameon=False, fontsize=13, handlelength=1.8, columnspacing=2.0)
+    fig.text(0.5, 0.025, "(c) SP3", ha="center", va="bottom", fontsize=14)
+    fig.subplots_adjust(left=0.13, right=0.985, top=0.84, bottom=0.21)
 
-    path = output / "poi_istanbul_ch4_hourly_distribution_selected.png"
-    fig.savefig(path, dpi=300, bbox_inches="tight")
+    path = output / "poi_istanbul_ch4_hourly_distribution_selected.pdf"
+    fig.savefig(path, format="pdf", bbox_inches="tight")
+    svg_buffer = StringIO()
+    fig.savefig(svg_buffer, format="svg", bbox_inches="tight")
     plt.close(fig)
-    return path
+    svg = svg_buffer.getvalue()
+    svg = svg[svg.find("<svg"):]
+    html_path = output / "poi_istanbul_ch4_hourly_distribution_selected.html"
+    html_path.write_text(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Hourly trajectory-point distribution</title>"
+        "<style>html,body{margin:0;padding:12px;background:white;}svg{display:block;width:100%;height:auto;}"
+        "</style></head><body>" + svg + "</body></html>",
+        encoding="utf-8",
+    )
+    return path, html_path
 
 
 def main() -> int:
@@ -308,15 +323,17 @@ def main() -> int:
         parser.error("the prepared test split has no usable trajectory coordinates and times")
 
     spatial_path, heatmap_config = plot_spatial(reference, generated, args.output_dir)
-    hourly_path = plot_hourly(reference, generated, args.output_dir)
+    hourly_path, hourly_html_path = plot_hourly(reference, generated, args.output_dir)
     summary = {
         "dataset": str(args.data.resolve()),
         "reference_split": "test",
         "reference_trajectories": len(reference),
         "models": run_paths,
         "spatial_heatmap": str(spatial_path.resolve()),
+        "spatial_heatmap_html": str((args.output_dir / "poi_istanbul_ch4_spatial_heatmaps_selected.html").resolve()),
         "hourly_distribution": str(hourly_path.resolve()),
-        "hourly_measure": "raw trajectory-point counts in each one-hour bin (0-23), matching Chapter 4",
+        "hourly_distribution_html": str(hourly_html_path.resolve()),
+        "hourly_measure": "per-dataset normalized trajectory-point proportions in each one-hour bin (0-23); real test trajectories vs CoST-Diff",
         "heatmap_style": "Folium HeatMap; unique rounded POI coordinates weighted by event counts; no operator ROI, grid, or point cap; common bounds and shared 99th-percentile weight cap; gamma=0.6",
         **heatmap_config,
     }
