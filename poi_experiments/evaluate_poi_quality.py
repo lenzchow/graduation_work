@@ -100,6 +100,22 @@ def histogram_jsd(left: np.ndarray, right: np.ndarray, bins: int, low: float, hi
     return jsd(left_counts, right_counts)
 
 
+def costdiff_histogram_jsd(left: np.ndarray, right: np.ndarray, bins: int,
+                           low: float, high: float) -> float:
+    left_counts = np.histogram(left, bins=bins, range=(low, high))[0].astype(np.float64)
+    right_counts = np.histogram(right, bins=bins, range=(low, high))[0].astype(np.float64)
+    left_prob = left_counts / (left_counts.sum() + 1e-14)
+    right_prob = right_counts / (right_counts.sum() + 1e-14)
+    middle = 0.5 * (left_prob + right_prob)
+
+    def entropy_to_middle(probability: np.ndarray) -> float:
+        mask = probability > 0
+        return float(np.sum(probability[mask] * np.log(probability[mask] / middle[mask])))
+
+    # CoST-Diff's get_js_divergence scales the standard JSD by 0.1.
+    return 0.05 * entropy_to_middle(left_prob) + 0.05 * entropy_to_middle(right_prob)
+
+
 def daily_location_profile(sequences: list[list[int]]) -> np.ndarray:
     # Match the existing SignalingTraj/CoST-Diff metric implementation:
     # fraction of distinct POIs within each daily trajectory.
@@ -299,13 +315,28 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
     generated = [row["poi_indices"] for row in generated_rows]
     reference = [row["poi_indices"] for row in reference_rows]
 
-    daily_jsd = histogram_jsd(daily_location_profile(reference), daily_location_profile(generated), 10, 0.0, 1.0)
+    if chapter == 4:
+        daily_jsd = costdiff_histogram_jsd(
+            daily_location_profile(reference), daily_location_profile(generated), 100, 0.0, 1.0)
+    else:
+        daily_jsd = histogram_jsd(
+            daily_location_profile(reference), daily_location_profile(generated), 10, 0.0, 1.0)
     global_real = global_rank_values(reference)
     global_generated = global_rank_values(generated)
     global_bin_upper = max(0.01, float(global_real.max()), float(global_generated.max()))
-    global_jsd = histogram_jsd(global_real, global_generated, 100, 0.0, global_bin_upper)
-    individual_jsd = histogram_jsd(individual_rank_values(reference), individual_rank_values(generated), 100, 0.0, 1.0)
-    area_jsd = aligned_category_jsd(area_profile(reference, data.grid_ids), area_profile(generated, data.grid_ids))
+    individual_real = individual_rank_values(reference)
+    individual_generated = individual_rank_values(generated)
+    real_area = area_profile(reference, data.grid_ids)
+    generated_area = area_profile(generated, data.grid_ids)
+    if chapter == 4:
+        global_jsd = costdiff_histogram_jsd(global_real, global_generated, 100, 0.0, 0.05)
+        individual_jsd = costdiff_histogram_jsd(individual_real, individual_generated, 100, 0.0, 1.0)
+        area_jsd = float(np.sqrt(aligned_category_jsd(real_area, generated_area)))
+        global_bin_upper = 0.05
+    else:
+        global_jsd = histogram_jsd(global_real, global_generated, 100, 0.0, global_bin_upper)
+        individual_jsd = histogram_jsd(individual_real, individual_generated, 100, 0.0, 1.0)
+        area_jsd = aligned_category_jsd(real_area, generated_area)
 
     area_name = "Arealoc_1km_grid_proxy" if chapter == 3 else "Areacode_1km_grid_proxy"
     if chapter == 3:
@@ -323,8 +354,8 @@ def evaluate(data_dir: Path, run_dir: Path, chapter: int, output_dir: Path | Non
         stay_mse = (calculate_stay_mse(reference_rows, generated_rows)
                     if time_metric_applicable else None)
         notes = ["I-rank is computed per trajectory; the source data has no persistent user ID.",
-                 "Areacode uses the derived 1-km POI grid because administrative area codes are unavailable.",
-                 "Duration, Move and Stay follow the CoST-Diff evaluation convention: duration is next-event time minus current-event time (last event=0), Move is the 10-minute arrival-time distribution JSD, and Stay is the MSE of mean duration by 10-minute arrival-time slot."]
+                 "Areacode uses the derived 1-km POI grid because administrative area codes are unavailable; its value is the Jensen-Shannon distance, matching the CoST-Diff implementation.",
+                 "Duration, Move and Stay follow the CoST-Diff evaluation convention: duration is next-event time minus current-event time (last event=0), Move is the 10-minute arrival-time distribution JSD, and Stay is the unrooted MSE (minute-squared) of mean duration by 10-minute arrival-time slot."]
         if not time_metric_applicable:
             notes.append("This method does not generate event times; all temporal quality metrics are not applicable.")
 
