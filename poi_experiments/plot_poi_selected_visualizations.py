@@ -297,47 +297,49 @@ def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output
     }
 
 
-def plot_hourly(reference: list[dict], generated: dict[str, list[dict]], output: Path) -> dict[str, str]:
+def plot_hourly(reference: list[dict], generated: dict[str, list[dict]], output: Path) -> Path:
     plt.rcParams.update({
         "font.family": "serif",
         "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
-        "font.size": 14,
+        "font.size": 12,
         "axes.linewidth": 0.8,
     })
     reference_minutes = event_times(reference, generated=False)
     reference_share = np.histogram(reference_minutes / 60.0, bins=np.arange(25))[0].astype(float)
     reference_share /= reference_share.sum()
-    hours = np.arange(24)
-    width = 0.34
-    paths = {}
+    hours = np.arange(24) + 0.5
 
-    for letter, (method, method_name) in zip(("a", "b", "c"), METHODS.items()):
+    fig, axis = plt.subplots(figsize=(8.4, 4.6))
+    axis.plot(hours, reference_share, color="#222222", linewidth=2.0, marker="o",
+              markersize=3.5, label="Real trajectories")
+    styles = {
+        "costdiff": ("#d62728", "s"),
+        "mirage": ("#1f77b4", "^"),
+        "ertpp": ("#2ca02c", "D"),
+    }
+    for method, method_name in METHODS.items():
         generated_minutes = event_times(generated[method], generated=True)
         generated_share = np.histogram(generated_minutes / 60.0, bins=np.arange(25))[0].astype(float)
         generated_share /= generated_share.sum()
+        color, marker = styles[method]
+        axis.plot(hours, generated_share, color=color, linewidth=1.4, marker=marker,
+                  markersize=3.2, label=method_name)
 
-        fig, axis = plt.subplots(figsize=(10, 5.5))
-        axis.bar(hours - width / 2, reference_share, width=width, color="#2878d0", label="Real Data")
-        axis.bar(hours + width / 2, generated_share, width=width, color="#ff7f24", label="Synthesis Data")
-        axis.set_xlim(-0.7, 24.7)
-        axis.set_xticks(np.arange(0, 25, 2))
-        axis.set_xlabel("Time (hour)")
-        axis.set_ylabel("Trajectory Point Count")
-        axis.yaxis.set_major_formatter(FormatStrFormatter("%.4f"))
-        axis.grid(axis="y", linestyle="--", linewidth=0.7, color="#c9c9c9", alpha=0.8)
-        axis.set_axisbelow(True)
-        axis.legend(loc="upper center", bbox_to_anchor=(0.5, 1.16), ncol=2,
-                    frameon=False, fontsize=17, handlelength=1.7, columnspacing=2.0)
-        axis.text(0.5, -0.23, f"({letter}) {method_name}", transform=axis.transAxes,
-                  ha="center", va="top", fontsize=17)
-        fig.subplots_adjust(left=0.13, right=0.985, top=0.82, bottom=0.22)
+    axis.set_xlim(0, 24)
+    axis.set_xticks(np.arange(0, 25, 2))
+    axis.set_xlabel("Hour of day")
+    axis.set_ylabel("Share of check-in events")
+    axis.yaxis.set_major_formatter(FormatStrFormatter("%.3f"))
+    axis.grid(axis="y", linestyle="--", linewidth=0.6, color="#c9c9c9", alpha=0.8)
+    axis.set_axisbelow(True)
+    axis.legend(loc="upper center", bbox_to_anchor=(0.5, 1.18), ncol=4,
+                frameon=False, fontsize=11, handlelength=1.7, columnspacing=1.5)
+    fig.subplots_adjust(left=0.13, right=0.985, top=0.84, bottom=0.17)
 
-        filename = f"poi_istanbul_ch4_hourly_distribution_{method}.png"
-        path = output / filename
-        fig.savefig(path, dpi=300, bbox_inches="tight")
-        plt.close(fig)
-        paths[method] = str(path.resolve())
-    return paths
+    path = output / "poi_istanbul_ch4_hourly_distribution_selected.png"
+    fig.savefig(path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 
 def main() -> int:
@@ -366,14 +368,14 @@ def main() -> int:
         parser.error("the prepared test split has no usable trajectory coordinates and times")
 
     spatial_path, heatmap_config = plot_spatial(reference, generated, args.output_dir)
-    hourly_paths = plot_hourly(reference, generated, args.output_dir)
+    hourly_path = plot_hourly(reference, generated, args.output_dir)
     summary = {
         "dataset": str(args.data.resolve()),
         "reference_split": "test",
         "reference_trajectories": len(reference),
         "models": run_paths,
         "spatial_heatmap": str(spatial_path.resolve()),
-        "hourly_distributions": hourly_paths,
+        "hourly_distribution": str(hourly_path.resolve()),
         "normalization": "hourly event proportions within each real/generated series; shared spatial bounds and weight scale",
         "heatmap_style": "OpenStreetMap vector base, shared map bounds, Gaussian-smoothed 241x241 event density, shared 99.5th-percentile cap, gamma=0.6",
         **heatmap_config,

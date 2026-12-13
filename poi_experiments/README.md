@@ -214,7 +214,7 @@ CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_costdiff_hyperparams.py --prof
 python poi_experiments/plot_poi_distributions.py --data poi_experiments/data/istanbul_daily/costdiff --run-dir <CoST-Diff生成run目录>
 ```
 
-若只需绘制真实测试集、CoST-Diff、MIRAGE和ERTPP的四宫格空间热力图及小时分布，不需要完整十方法套件摘要。脚本会从各模型的独立运行目录中选择与当前训练／测试规模相符的完整生成结果。空间热力图沿用第四章的道路地图底图、蓝—青—绿—黄—红渐变和四宫格子图标题；四幅图使用相同地图范围和密度尺度。底图道路、水域和绿地从同一经纬度范围的OpenStreetMap要素构造，运行时只请求一次并缓存在`~/.cache/poi_experiments/`。小时分布分别为CoST-Diff、MIRAGE和ERTPP生成一张图，每张按第四章样式比较真实测试集与对应合成数据的分组柱状图。图片和运行来源摘要保存到CoST-Diff结果目录。
+若只需绘制真实测试集、CoST-Diff、MIRAGE和ERTPP的空间热力图及小时分布，不需要完整十方法套件摘要。脚本会从各模型的独立运行目录中选择与当前训练／测试规模相符的完整生成结果。空间热力图沿用第四章的四宫格布局、道路地图底图、蓝—青—绿—黄—红渐变和子图标注；四幅图使用相同地图范围和密度尺度。底图道路、水域和绿地从同一经纬度范围的OpenStreetMap要素构造，运行时只请求一次并缓存在`~/.cache/poi_experiments/`。小时分布采用单图折线形式，同时比较真实测试集与CoST-Diff、MIRAGE、ERTPP生成数据的逐小时签到事件占比。图片和运行来源摘要保存到CoST-Diff结果目录。
 
 ```bash
 python poi_experiments/plot_poi_selected_visualizations.py \
@@ -223,7 +223,7 @@ python poi_experiments/plot_poi_selected_visualizations.py \
   --output-dir CoST-Diff_exp/CoST-Diff/results
 ```
 
-首次生成空间图需要服务器访问Overpass API获取研究区域的OpenStreetMap矢量要素；脚本缓存该结果，后续重绘不再重复请求。图中保留`© OpenStreetMap contributors (ODbL)`署名。输出包括`poi_istanbul_ch4_spatial_heatmaps_selected.png`、三张`poi_istanbul_ch4_hourly_distribution_<model>.png`和`poi_istanbul_ch4_selected_visualizations_summary.json`。
+首次生成空间图需要服务器访问Overpass API获取研究区域的OpenStreetMap矢量要素；脚本缓存该结果，后续重绘不再重复请求。图中保留`© OpenStreetMap contributors (ODbL)`署名。输出包括`poi_istanbul_ch4_spatial_heatmaps_selected.png`、`poi_istanbul_ch4_hourly_distribution_selected.png`和`poi_istanbul_ch4_selected_visualizations_summary.json`。
 
 消融指标、超参数指标和图分别写入 `poi_istanbul_ch3_ablation_<profile>.csv`、`poi_istanbul_ch4_ablation_<profile>.csv`、`poi_istanbul_ch4_hyperparameters_<profile>.csv` 及其汇总JSON和PNG文件。
 
