@@ -164,7 +164,8 @@ def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
             browser = await playwright.chromium.launch(headless=True)
             try:
                 page = await browser.new_page(
-                    viewport={"width": 1400, "height": 990}, device_scale_factor=3
+                    viewport={"width": 1400, "height": 990}, device_scale_factor=3,
+                    user_agent="GraduationWorkPOIVisualization/1.0 (+https://github.com/lenzchow/graduation_work)",
                 )
                 await page.goto(
                     f"http://127.0.0.1:{server.server_port}/{html_path.name}",
