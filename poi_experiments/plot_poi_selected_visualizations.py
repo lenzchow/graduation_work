@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 
@@ -32,8 +32,10 @@ HEAT_GRADIENT = {
 COORDINATE_DECIMALS = 5
 WEIGHT_CLIP_PERCENTILE = 99.0
 WEIGHT_GAMMA = 0.6
-HEAT_RADIUS = 12
-HEAT_BLUR = 10
+BOUND_PERCENTILES = (2.0, 98.0)
+BOUND_PADDING_FRACTION = 0.02
+HEAT_RADIUS = 14
+HEAT_BLUR = 12
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -150,11 +152,13 @@ def normalize_weights(panel_weights: dict[str, list[list[float]]]) -> tuple[dict
 def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
     from playwright.async_api import async_playwright
 
-    async def render() -> None:
+    async def render() -> bytes:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
             try:
-                page = await browser.new_page(viewport={"width": 1600, "height": 1100}, device_scale_factor=3)
+                page = await browser.new_page(
+                    viewport={"width": 1400, "height": 990}, device_scale_factor=3
+                )
                 await page.goto(html_path.resolve().as_uri(), wait_until="domcontentloaded", timeout=30000)
                 frames = page.frames[1:]
 
@@ -178,18 +182,22 @@ def render_spatial_pdf(html_path: Path, pdf_path: Path) -> None:
                 for frame in frames:
                     await frame.add_style_tag(content=".leaflet-control-attribution{display:none!important}")
                 await page.wait_for_timeout(1000)
-                await page.pdf(
-                    path=str(pdf_path), format="A4", landscape=True, print_background=True,
-                    margin={"top": "8mm", "right": "8mm", "bottom": "8mm", "left": "8mm"},
-                )
+                return await page.screenshot(type="png", full_page=True, animations="disabled")
             finally:
                 await browser.close()
 
     try:
-        asyncio.run(render())
+        screenshot = asyncio.run(render())
+        image = plt.imread(BytesIO(screenshot))
+        figure = plt.figure(figsize=(11.6929, 8.2677), frameon=False)
+        axis = figure.add_axes([0, 0, 1, 1])
+        axis.imshow(image, interpolation="nearest", aspect="auto")
+        axis.set_axis_off()
+        figure.savefig(pdf_path, format="pdf", dpi=360, bbox_inches=None, pad_inches=0)
+        plt.close(figure)
     except Exception as exc:
         raise RuntimeError(
-            f"Could not export the Folium heatmap figure to PDF: {exc}"
+            f"Could not capture the Folium heatmap with its basemap and export it to PDF: {exc}"
         ) from exc
 
 
@@ -198,13 +206,27 @@ def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output
     panels.extend((method, f"({letter}) {METHODS[method]}", coordinates(generated[method], generated=True))
                   for letter, method in zip(("b", "c", "d"), METHODS))
 
-    all_points = np.concatenate([points for _, _, points in panels], axis=0)
-    lat_min, lon_min = all_points.min(axis=0)
-    lat_max, lon_max = all_points.max(axis=0)
-    lat_pad = max((lat_max - lat_min) * 0.04, 0.001)
-    lon_pad = max((lon_max - lon_min) * 0.04, 0.001)
+    reference_points = panels[0][2]
+    lower = np.percentile(reference_points, BOUND_PERCENTILES[0], axis=0)
+    upper = np.percentile(reference_points, BOUND_PERCENTILES[1], axis=0)
+    lat_min, lon_min = lower
+    lat_max, lon_max = upper
+    lat_pad = max((lat_max - lat_min) * BOUND_PADDING_FRACTION, 0.001)
+    lon_pad = max((lon_max - lon_min) * BOUND_PADDING_FRACTION, 0.001)
     bounds = [[float(lat_min - lat_pad), float(lon_min - lon_pad)],
               [float(lat_max + lat_pad), float(lon_max + lon_pad)]]
+    spatial_visibility = {}
+    for key, _, points in panels:
+        inside = (
+            (points[:, 0] >= bounds[0][0]) & (points[:, 0] <= bounds[1][0])
+            & (points[:, 1] >= bounds[0][1]) & (points[:, 1] <= bounds[1][1])
+        )
+        spatial_visibility[key] = {
+            "events_total": int(len(points)),
+            "events_in_view": int(inside.sum()),
+            "events_outside_view": int((~inside).sum()),
+            "outside_view_fraction": float((~inside).mean()),
+        }
     raw_weights = {key: coordinate_weights(points) for key, _, points in panels}
     normalized, cap = normalize_weights(raw_weights)
     map_dir = output / "poi_istanbul_spatial_maps"
@@ -254,6 +276,10 @@ def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output
     render_spatial_pdf(composite_html, path)
     return path, {
         "common_bounds_lat_lon": bounds,
+        "common_bounds_percentiles": list(BOUND_PERCENTILES),
+        "common_bounds_padding_fraction": BOUND_PADDING_FRACTION,
+        "common_bounds_policy": "derived from real reference event coordinates at the configured per-axis percentiles and shared by all four panels; bounds affect display only and do not alter trajectory records or metrics",
+        "events_inside_common_view": spatial_visibility,
         "spatial_weight_clip_count": cap,
         "spatial_weight_clip_percentile": WEIGHT_CLIP_PERCENTILE,
         "spatial_weight_gamma": WEIGHT_GAMMA,
@@ -261,6 +287,7 @@ def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output
         "heat_radius": HEAT_RADIUS,
         "heat_blur": HEAT_BLUR,
         "basemap_source": "OpenStreetMap tiles; four panels share the same map bounds",
+        "spatial_pdf_export": "browser screenshot captured after at least 90% of visible OpenStreetMap tiles load; embedded as a 360-dpi A4 landscape raster page",
         "spatial_html": str(composite_html.resolve()),
     }
 
@@ -353,7 +380,7 @@ def main() -> int:
         "hourly_distribution": str(hourly_path.resolve()),
         "hourly_distribution_html": str(hourly_html_path.resolve()),
         "hourly_measure": "per-dataset normalized trajectory-point proportions in each one-hour bin (0-23); real test trajectories vs CoST-Diff",
-        "heatmap_style": "Folium HeatMap; unique rounded POI coordinates weighted by event counts; no operator ROI, grid, or point cap; common bounds and shared 99th-percentile weight cap; gamma=0.6",
+        "heatmap_style": "Folium HeatMap; unique rounded POI coordinates weighted by event counts; no operator ROI, grid, or point cap; shared real-reference 2nd-98th percentile bounds with 2% padding and shared 99th-percentile weight cap; gamma=0.6",
         **heatmap_config,
     }
     summary_path = args.output_dir / "poi_istanbul_ch4_selected_visualizations_summary.json"

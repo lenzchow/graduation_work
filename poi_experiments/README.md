@@ -230,7 +230,7 @@ python -m pip install -r poi_experiments/requirements-poi-visualization.txt
 python -m playwright install chromium
 ```
 
-空间图直接沿用压缩包中`paper_work/vis_traj/real_data/vis_traj.py`的Folium热力图流程：将相同POI坐标（保留5位小数）聚合为访问次数，按共同的第99百分位上限裁剪显示权重，再作0.6次幂拉伸并使用相同渐变色。由于Istanbul数据是离散POI签到，图中不使用运营商ROI、基站网格、基站参照点或点数截断；四个面板共享由本次数据范围计算的边界和权重尺度，热力核半径与模糊范围设为12和10像素。底图采用OpenStreetMap，并保留署名。空间结果同时保存为可交互HTML和单页PDF；小时分布图按截图形式比较真实测试轨迹与CoST-Diff生成轨迹，使用归一化小时点数的蓝橙并列柱，并保存为内嵌矢量SVG的HTML和矢量PDF，不再输出PNG。PDF中的底图瓦片和Folium热力层按浏览器打印页面栅格化，文字、标题和图表线条保留PDF矢量元素。
+空间图直接沿用压缩包中`paper_work/vis_traj/real_data/vis_traj.py`的Folium热力图流程：将相同POI坐标（保留5位小数）聚合为访问次数，按共同的第99百分位上限裁剪显示权重，再作0.6次幂拉伸并使用相同渐变色。由于Istanbul数据是离散POI签到，图中不使用运营商ROI、基站网格、基站参照点或点数截断；四个面板的共同视窗仅根据真实测试轨迹坐标的第2至第98百分位确定，并在四边留2%边距，再将同一视窗用于CoST-Diff、MIRAGE和ERTPP。少数边缘点可能不在画面内，但原轨迹数据和评估不受影响。热力核半径与模糊范围沿用原图参数14和12像素。底图采用OpenStreetMap，并保留署名。空间结果同时保存为可交互HTML和单页PDF；PDF由浏览器在确认可见底图瓦片加载后截图，再以约360 dpi置入A4横向页面，避免浏览器打印时丢失地图瓦片。小时分布图按截图形式比较真实测试轨迹与CoST-Diff生成轨迹，使用归一化小时点数的蓝橙并列柱，并保存为内嵌矢量SVG的HTML和矢量PDF，不再输出PNG。
 
 小时图以各自数据集的轨迹点总数归一化，统计0至23时各小时点数占比；它只比较真实测试集和CoST-Diff生成结果，图例、坐标轴、颜色、并列柱与`(c) SP3`子图标注按用户提供的第四章样图设置。输出包括`poi_istanbul_ch4_spatial_heatmaps_selected.pdf`、可交互的`poi_istanbul_ch4_spatial_heatmaps_selected.html`、`poi_istanbul_ch4_hourly_distribution_selected.pdf`、内嵌矢量图的`poi_istanbul_ch4_hourly_distribution_selected.html`和`poi_istanbul_ch4_selected_visualizations_summary.json`；单图地图HTML保存在`poi_istanbul_spatial_maps/`子目录。
 
