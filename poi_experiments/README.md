@@ -214,6 +214,15 @@ CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_costdiff_hyperparams.py --prof
 python poi_experiments/plot_poi_distributions.py --data poi_experiments/data/istanbul_daily/costdiff --run-dir <CoST-Diff生成run目录>
 ```
 
+若只需绘制真实测试集、CoST-Diff、MIRAGE和ERTPP的四宫格空间热力图及小时分布，不需要完整十方法套件摘要。脚本会从各模型的独立运行目录中选择与当前训练／测试规模相符的完整生成结果，并将图片和运行来源摘要保存到CoST-Diff结果目录：
+
+```bash
+python poi_experiments/plot_poi_selected_visualizations.py \
+  --data poi_experiments/data/istanbul_daily/costdiff \
+  --runs-dir poi_experiments/runs \
+  --output-dir CoST-Diff_exp/CoST-Diff/results
+```
+
 消融指标、超参数指标和图分别写入 `poi_istanbul_ch3_ablation_<profile>.csv`、`poi_istanbul_ch4_ablation_<profile>.csv`、`poi_istanbul_ch4_hyperparameters_<profile>.csv` 及其汇总JSON和PNG文件。
 
 新上传的 `paper_work (1).zip` 中，`downstream/signalingtraj/downstream_task.ipynb` 将全部生成轨迹与不同数量的真实轨迹合并训练；`downstream/real_data/downstream_task.ipynb` 则提供只用相同比例真实轨迹训练的对照。POI版适配器按该设计比较合成增广与真实数据基线，使用本项目训练集派生固定验证集，测试集保持独立；POI词表只取训练集，未知POI输入映射到UNK且未知目标不计分。指标是下一地点预测Top-1、Top-5和Top-10准确率。对某个CoST-Diff或基线生成结果运行：
