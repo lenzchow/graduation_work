@@ -4,19 +4,17 @@
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
-import hashlib
+import asyncio
+from io import BytesIO
 import json
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
+import folium
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.collections import LineCollection, PolyCollection
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.ticker import FormatStrFormatter
-from scipy.ndimage import gaussian_filter
+from folium.plugins import HeatMap
+from matplotlib.ticker import MaxNLocator
+from PIL import Image
 
 from poi_data import load_prepared
 
@@ -24,7 +22,19 @@ from poi_data import load_prepared
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 METHODS = {"costdiff": "CoST-Diff", "mirage": "MIRAGE", "ertpp": "ERTPP"}
-HEAT_COLORS = ["#1a237e", "#2196f3", "#00e5ff", "#7cff00", "#ffb300", "#d50000"]
+HEAT_GRADIENT = {
+    0.00: "#1a237e",
+    0.20: "#2196f3",
+    0.40: "#00e5ff",
+    0.60: "#7cff00",
+    0.80: "#ffb300",
+    1.00: "#d50000",
+}
+COORDINATE_DECIMALS = 5
+WEIGHT_CLIP_PERCENTILE = 99.0
+WEIGHT_GAMMA = 0.6
+HEAT_RADIUS = 12
+HEAT_BLUR = 10
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -120,180 +130,112 @@ def event_times(rows: list[dict], generated: bool) -> np.ndarray:
     return minutes
 
 
-def project_lat_lon(points: np.ndarray) -> np.ndarray:
-    latitude = np.clip(points[:, 0], -85.0, 85.0)
-    longitude = points[:, 1]
-    latitude_rad = np.deg2rad(latitude)
-    x = np.deg2rad(longitude)
-    y = np.log(np.tan(np.pi / 4 + latitude_rad / 2))
-    return np.column_stack((x, y))
+def coordinate_weights(points: np.ndarray) -> list[list[float]]:
+    rounded = np.round(points, COORDINATE_DECIMALS)
+    unique, counts = np.unique(rounded, axis=0, return_counts=True)
+    return [[float(point[0]), float(point[1]), int(count)]
+            for point, count in zip(unique, counts)]
 
 
-def load_osm_features(bounds: list[list[float]]) -> tuple[list[dict], str]:
-    south, west = bounds[0]
-    north, east = bounds[1]
-    query = f"""[out:json][timeout:90];
-(
-  way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|living_street|pedestrian)$\"]({south},{west},{north},{east});
-  way[\"natural\"~\"^(water|coastline)$\"]({south},{west},{north},{east});
-  way[\"waterway\"~\"^(river|canal|stream)$\"]({south},{west},{north},{east});
-  way[\"landuse\"~\"^(grass|forest|recreation_ground|reservoir)$\"]({south},{west},{north},{east});
-  way[\"leisure\"~\"^(park|garden|nature_reserve)$\"]({south},{west},{north},{east});
-);
-out geom;"""
-    cache_key = hashlib.sha256(",".join(f"{value:.4f}" for row in bounds for value in row).encode()).hexdigest()[:16]
-    cache_path = Path.home() / ".cache" / "poi_experiments" / f"istanbul_osm_features_{cache_key}.json"
-    if cache_path.is_file():
-        data = json.loads(cache_path.read_text(encoding="utf-8"))
-    else:
-        request = Request(
-            "https://overpass-api.de/api/interpreter",
-            data=urlencode({"data": query}).encode("utf-8"),
-            headers={
-                "Content-Type": "application/x-www-form-urlencoded",
-                "User-Agent": "POIChapterVisualization/1.0 (academic static figure)",
-            },
-            method="POST",
-        )
-        try:
-            with urlopen(request, timeout=150) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:
-            raise RuntimeError(
-                "Could not retrieve the bounded OpenStreetMap feature extract from Overpass. "
-                "Check server network access and rerun; the successful response is cached for later runs."
-            ) from exc
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-
-    elements = data.get("elements", [])
-    if not elements:
-        raise RuntimeError("The OpenStreetMap extract contains no basemap features for the selected area.")
-    return elements, str(cache_path)
-
-
-def draw_osm_base(axis, features: list[dict], bounds_xy: tuple[float, float, float, float]) -> None:
-    axis.set_facecolor("#f0eee7")
-    land = []
-    water = []
-    water_lines = []
-    roads: dict[str, list[np.ndarray]] = defaultdict(list)
-    road_group = {
-        "motorway": "motorway", "trunk": "motorway",
-        "primary": "primary", "secondary": "secondary",
-        "tertiary": "tertiary",
+def normalize_weights(panel_weights: dict[str, list[list[float]]]) -> tuple[dict[str, list[list[float]]], float]:
+    all_counts = np.asarray([point[2] for points in panel_weights.values() for point in points], dtype=np.float64)
+    cap = max(float(np.percentile(all_counts, WEIGHT_CLIP_PERCENTILE)), 1.0)
+    normalized = {
+        label: [[lat, lon, float(min(weight, cap) / cap) ** WEIGHT_GAMMA]
+                for lat, lon, weight in points]
+        for label, points in panel_weights.items()
     }
-    local_roads = {"residential", "unclassified", "service", "living_street", "pedestrian"}
-    land_kinds = {"park", "garden", "nature_reserve", "grass", "forest", "recreation_ground", "wood"}
+    return normalized, cap
 
-    for feature in features:
-        tags = feature.get("tags", {})
-        geometry = feature.get("geometry", [])
-        if len(geometry) < 2:
-            continue
-        lat_lon = np.asarray([[point["lat"], point["lon"]] for point in geometry], dtype=np.float64)
-        projected = project_lat_lon(lat_lon)
-        is_closed = len(geometry) >= 4 and np.allclose(projected[0], projected[-1])
 
-        land_kind = tags.get("leisure") or tags.get("landuse") or tags.get("natural")
-        if is_closed and land_kind in land_kinds:
-            land.append(projected)
-        elif (is_closed and (tags.get("natural") == "water" or tags.get("landuse") == "reservoir")):
-            water.append(projected)
+def render_spatial_png(html_path: Path, png_path: Path) -> None:
+    from playwright.async_api import async_playwright
 
-        if tags.get("waterway") or tags.get("natural") == "coastline":
-            water_lines.append(projected)
-        highway = tags.get("highway")
-        if highway in local_roads:
-            roads["local"].append(projected)
-        elif highway in road_group:
-            roads[road_group[highway]].append(projected)
+    async def render() -> None:
+        async with async_playwright() as playwright:
+            browser = await playwright.chromium.launch(headless=True)
+            page = await browser.new_page(viewport={"width": 2000, "height": 1020}, device_scale_factor=1.5)
+            await page.goto(html_path.resolve().as_uri(), wait_until="load")
+            await page.wait_for_timeout(4000)
+            for frame in page.frames[1:]:
+                await frame.add_style_tag(content=".leaflet-control-attribution{display:none!important}")
+            screenshot = await page.screenshot(full_page=True)
+            Image.open(BytesIO(screenshot)).save(png_path, dpi=(300, 300))
+            await browser.close()
 
-    if land:
-        axis.add_collection(PolyCollection(land, facecolors="#d7e4cf", edgecolors="none", zorder=0.2))
-    if water:
-        axis.add_collection(PolyCollection(water, facecolors="#a9d3e2", edgecolors="none", zorder=0.3))
-    if water_lines:
-        axis.add_collection(LineCollection(water_lines, colors="#91c5d8", linewidths=1.0, zorder=0.6))
-
-    road_style = {
-        "local": ("#fffdf8", 0.48),
-        "tertiary": ("#fffdf8", 0.76),
-        "secondary": ("#f0d797", 1.05),
-        "primary": ("#f0b879", 1.35),
-        "motorway": ("#de9ca1", 1.65),
-    }
-    for name, (color, width) in road_style.items():
-        if roads[name]:
-            axis.add_collection(LineCollection(roads[name], colors=color, linewidths=width, zorder=0.8))
-
-    x_min, x_max, y_min, y_max = bounds_xy
-    axis.set_xlim(x_min, x_max)
-    axis.set_ylim(y_min, y_max)
-    axis.set_aspect("equal", adjustable="box")
-    axis.set_axis_off()
+    try:
+        asyncio.run(render())
+    except Exception as exc:
+        raise RuntimeError(
+            "Could not render the Folium heatmap figure to PNG. Install the visualization requirements "
+            "and Chromium with `python -m playwright install chromium`; the HTML maps were saved."
+        ) from exc
 
 
 def plot_spatial(reference: list[dict], generated: dict[str, list[dict]], output: Path) -> tuple[Path, dict]:
-    panels = [("(a) Real trajectories", coordinates(reference, generated=False))]
-    panels.extend((f"({letter}) {METHODS[method]}", coordinates(generated[method], generated=True))
+    panels = [("real", "(a) Real trajectories", coordinates(reference, generated=False))]
+    panels.extend((method, f"({letter}) {METHODS[method]}", coordinates(generated[method], generated=True))
                   for letter, method in zip(("b", "c", "d"), METHODS))
 
-    all_points = np.concatenate([points for _, points in panels], axis=0)
+    all_points = np.concatenate([points for _, _, points in panels], axis=0)
     lat_min, lon_min = all_points.min(axis=0)
     lat_max, lon_max = all_points.max(axis=0)
-    lat_pad = max((lat_max - lat_min) * 0.03, 0.001)
-    lon_pad = max((lon_max - lon_min) * 0.03, 0.001)
+    lat_pad = max((lat_max - lat_min) * 0.04, 0.001)
+    lon_pad = max((lon_max - lon_min) * 0.04, 0.001)
     bounds = [[float(lat_min - lat_pad), float(lon_min - lon_pad)],
               [float(lat_max + lat_pad), float(lon_max + lon_pad)]]
-    osm_features, cache_path = load_osm_features(bounds)
+    raw_weights = {key: coordinate_weights(points) for key, _, points in panels}
+    normalized, cap = normalize_weights(raw_weights)
+    map_dir = output / "poi_istanbul_spatial_maps"
+    map_dir.mkdir(parents=True, exist_ok=True)
+    panel_files = []
+    for key, label, _ in panels:
+        map_path = map_dir / f"{key}.html"
+        map_view = folium.Map(location=[(bounds[0][0] + bounds[1][0]) / 2,
+                                        (bounds[0][1] + bounds[1][1]) / 2],
+                              tiles=None, zoom_control=False, control_scale=False,
+                              width="100%", height="100%", prefer_canvas=True)
+        folium.TileLayer(
+            tiles="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+            attr='© OpenStreetMap contributors <a href="https://www.openstreetmap.org/copyright">ODbL</a>',
+            name="OpenStreetMap",
+        ).add_to(map_view)
+        HeatMap(normalized[key], radius=HEAT_RADIUS, blur=HEAT_BLUR,
+                max_zoom=14, min_opacity=0.15, max=1.0,
+                gradient=HEAT_GRADIENT).add_to(map_view)
+        map_view.fit_bounds(bounds)
+        map_view.save(map_path)
+        panel_files.append((label, map_path.name if map_path.parent == output else
+                            map_path.relative_to(output).as_posix()))
 
-    projected_sets = [project_lat_lon(points) for _, points in panels]
-    x_min, y_min = project_lat_lon(np.asarray(bounds, dtype=np.float64)).min(axis=0)
-    x_max, y_max = project_lat_lon(np.asarray(bounds, dtype=np.float64)).max(axis=0)
-    extent = (float(x_min), float(x_max), float(y_min), float(y_max))
-    x_edges = np.linspace(x_min, x_max, 241)
-    y_edges = np.linspace(y_min, y_max, 241)
-    densities = []
-    for points in projected_sets:
-        density, _, _ = np.histogram2d(points[:, 1], points[:, 0], bins=(y_edges, x_edges))
-        density = gaussian_filter(density.astype(np.float64), sigma=1.35)
-        density /= max(float(density.sum()), 1.0)
-        densities.append(density)
-    nonzero_values = np.concatenate([density[density > 0] for density in densities])
-    cap = max(float(np.percentile(nonzero_values, 99.5)), 1e-12)
-    heat_cmap = LinearSegmentedColormap.from_list("trajectory_heat", HEAT_COLORS)
-
-    plt.rcParams.update({
-        "font.family": "serif",
-        "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
-        "font.size": 12,
-    })
-    fig, axes = plt.subplots(2, 2, figsize=(10, 7.7))
-    fig.subplots_adjust(left=0.015, right=0.985, top=0.99, bottom=0.055,
-                        wspace=0.035, hspace=0.14)
-    for axis, (label, _), density in zip(axes.flat, panels, densities):
-        draw_osm_base(axis, osm_features, extent)
-        intensity = np.clip(density / cap, 0, 1)
-        rgba = heat_cmap(np.power(intensity, 0.6))
-        rgba[..., 3] = np.where(density > 0, 0.88 * np.power(intensity, 0.45), 0.0)
-        axis.imshow(rgba, origin="lower", extent=extent, interpolation="bilinear",
-                    aspect="equal", zorder=1.5)
-        axis.set_xlim(extent[0], extent[1])
-        axis.set_ylim(extent[2], extent[3])
-        axis.text(0.5, -0.035, label, transform=axis.transAxes,
-                  ha="center", va="top", fontsize=14)
-
-    fig.text(0.985, 0.008, "© OpenStreetMap contributors (ODbL)",
-             ha="right", va="bottom", fontsize=7, color="#333333")
+    cards = "\n".join(
+        f'<section><iframe src="{filename}" title="{label}"></iframe><div class="caption">{label}</div></section>'
+        for label, filename in panel_files
+    )
+    composite_html = output / "poi_istanbul_ch4_spatial_heatmaps_selected.html"
+    composite_html.write_text(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+        "html,body{margin:0;background:white;font-family:'Times New Roman',serif;}"
+        ".grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding:12px;}"
+        "section{min-width:0;}iframe{display:block;width:100%;height:460px;border:0;}"
+        ".caption{text-align:center;font-size:24px;line-height:1.15;padding:2px 0 4px;}"
+        ".credit{text-align:right;font:12px Arial,sans-serif;padding:0 14px 8px;}"
+        "</style></head><body><div class=\"grid\">"
+        f"{cards}</div><div class=\"credit\">© OpenStreetMap contributors — openstreetmap.org/copyright</div></body></html>",
+        encoding="utf-8",
+    )
     path = output / "poi_istanbul_ch4_spatial_heatmaps_selected.png"
-    fig.savefig(path, dpi=300, bbox_inches="tight", pad_inches=0.02)
-    plt.close(fig)
+    render_spatial_png(composite_html, path)
     return path, {
         "common_bounds_lat_lon": bounds,
-        "spatial_density_cap": cap,
-        "basemap_source": "OpenStreetMap ways via Overpass API",
-        "basemap_feature_cache": cache_path,
+        "spatial_weight_clip_count": cap,
+        "spatial_weight_clip_percentile": WEIGHT_CLIP_PERCENTILE,
+        "spatial_weight_gamma": WEIGHT_GAMMA,
+        "coordinate_rounding_decimals": COORDINATE_DECIMALS,
+        "heat_radius": HEAT_RADIUS,
+        "heat_blur": HEAT_BLUR,
+        "basemap_source": "OpenStreetMap tiles; four panels share the same map bounds",
+        "spatial_html": str(composite_html.resolve()),
     }
 
 
@@ -305,31 +247,29 @@ def plot_hourly(reference: list[dict], generated: dict[str, list[dict]], output:
         "axes.linewidth": 0.8,
     })
     reference_minutes = event_times(reference, generated=False)
-    reference_share = np.histogram(reference_minutes / 60.0, bins=np.arange(25))[0].astype(float)
-    reference_share /= reference_share.sum()
+    reference_counts = np.histogram(reference_minutes / 60.0, bins=np.arange(25))[0]
     hours = np.arange(24) + 0.5
 
     fig, axis = plt.subplots(figsize=(8.4, 4.6))
-    axis.plot(hours, reference_share, color="#222222", linewidth=2.0, marker="o",
-              markersize=3.5, label="Real trajectories")
+    axis.plot(hours, reference_counts, color="#222222", linewidth=2.0,
+              label="Real trajectories")
     styles = {
-        "costdiff": ("#d62728", "s"),
-        "mirage": ("#1f77b4", "^"),
-        "ertpp": ("#2ca02c", "D"),
+        "costdiff": "#d62728",
+        "mirage": "#1f77b4",
+        "ertpp": "#2ca02c",
     }
     for method, method_name in METHODS.items():
         generated_minutes = event_times(generated[method], generated=True)
-        generated_share = np.histogram(generated_minutes / 60.0, bins=np.arange(25))[0].astype(float)
-        generated_share /= generated_share.sum()
-        color, marker = styles[method]
-        axis.plot(hours, generated_share, color=color, linewidth=1.4, marker=marker,
-                  markersize=3.2, label=method_name)
+        generated_counts = np.histogram(generated_minutes / 60.0, bins=np.arange(25))[0]
+        color = styles[method]
+        axis.plot(hours, generated_counts, color=color, linewidth=1.4,
+                  label=method_name)
 
     axis.set_xlim(0, 24)
     axis.set_xticks(np.arange(0, 25, 2))
     axis.set_xlabel("Hour of day")
-    axis.set_ylabel("Share of check-in events")
-    axis.yaxis.set_major_formatter(FormatStrFormatter("%.3f"))
+    axis.set_ylabel("Number of trajectory points")
+    axis.yaxis.set_major_locator(MaxNLocator(integer=True))
     axis.grid(axis="y", linestyle="--", linewidth=0.6, color="#c9c9c9", alpha=0.8)
     axis.set_axisbelow(True)
     axis.legend(loc="upper center", bbox_to_anchor=(0.5, 1.18), ncol=4,
@@ -376,8 +316,8 @@ def main() -> int:
         "models": run_paths,
         "spatial_heatmap": str(spatial_path.resolve()),
         "hourly_distribution": str(hourly_path.resolve()),
-        "normalization": "hourly event proportions within each real/generated series; shared spatial bounds and weight scale",
-        "heatmap_style": "OpenStreetMap vector base, shared map bounds, Gaussian-smoothed 241x241 event density, shared 99.5th-percentile cap, gamma=0.6",
+        "hourly_measure": "raw trajectory-point counts in each one-hour bin (0-23), matching Chapter 4",
+        "heatmap_style": "Folium HeatMap; unique rounded POI coordinates weighted by event counts; no operator ROI, grid, or point cap; common bounds and shared 99th-percentile weight cap; gamma=0.6",
         **heatmap_config,
     }
     summary_path = args.output_dir / "poi_istanbul_ch4_selected_visualizations_summary.json"

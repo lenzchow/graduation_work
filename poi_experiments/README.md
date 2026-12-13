@@ -214,7 +214,7 @@ CUDA_VISIBLE_DEVICES=1 python poi_experiments/run_costdiff_hyperparams.py --prof
 python poi_experiments/plot_poi_distributions.py --data poi_experiments/data/istanbul_daily/costdiff --run-dir <CoST-Diff生成run目录>
 ```
 
-若只需绘制真实测试集、CoST-Diff、MIRAGE和ERTPP的空间热力图及小时分布，不需要完整十方法套件摘要。脚本会从各模型的独立运行目录中选择与当前训练／测试规模相符的完整生成结果。空间热力图沿用第四章的四宫格布局、道路地图底图、蓝—青—绿—黄—红渐变和子图标注；四幅图使用相同地图范围和密度尺度。底图道路、水域和绿地从同一经纬度范围的OpenStreetMap要素构造，运行时只请求一次并缓存在`~/.cache/poi_experiments/`。小时分布采用单图折线形式，同时比较真实测试集与CoST-Diff、MIRAGE、ERTPP生成数据的逐小时签到事件占比。图片和运行来源摘要保存到CoST-Diff结果目录。
+若只需绘制真实测试集、CoST-Diff、MIRAGE和ERTPP的空间热力图及小时分布，不需要完整十方法套件摘要。脚本会从各模型的独立运行目录中选择与当前训练／测试规模相符的完整生成结果，空间图按论文第四章的四宫格形式呈现，小时图比较真实测试集和三种生成结果。
 
 ```bash
 python poi_experiments/plot_poi_selected_visualizations.py \
@@ -223,7 +223,16 @@ python poi_experiments/plot_poi_selected_visualizations.py \
   --output-dir CoST-Diff_exp/CoST-Diff/results
 ```
 
-首次生成空间图需要服务器访问Overpass API获取研究区域的OpenStreetMap矢量要素；脚本缓存该结果，后续重绘不再重复请求。图中保留`© OpenStreetMap contributors (ODbL)`署名。输出包括`poi_istanbul_ch4_spatial_heatmaps_selected.png`、`poi_istanbul_ch4_hourly_distribution_selected.png`和`poi_istanbul_ch4_selected_visualizations_summary.json`。
+首次运行前在当前环境安装绘图依赖和Chromium：
+
+```bash
+python -m pip install -r poi_experiments/requirements-poi-visualization.txt
+python -m playwright install chromium
+```
+
+空间图直接沿用压缩包中`paper_work/vis_traj/real_data/vis_traj.py`的Folium热力图流程：将相同POI坐标（保留5位小数）聚合为访问次数，按共同的第99百分位上限裁剪显示权重，再作0.6次幂拉伸并使用相同渐变色。由于Istanbul数据是离散POI签到，图中不使用运营商ROI、基站网格、基站参照点或点数截断；四个面板共享由本次数据范围计算的边界和权重尺度，热力核半径与模糊范围设为12和10像素。底图采用OpenStreetMap，并保留署名。
+
+小时图按照第四章“每小时轨迹点数量分布”的定义，对真实测试集和三种生成结果分别统计0至23时每个一小时区间的轨迹点原始数量，不归一化为比例。压缩包中未找到小时分布绘图单元，因此此图沿用第四章的计数定义和项目现有Matplotlib折线图样式。输出包括`poi_istanbul_ch4_spatial_heatmaps_selected.png`、可交互的`poi_istanbul_ch4_spatial_heatmaps_selected.html`、`poi_istanbul_ch4_hourly_distribution_selected.png`和`poi_istanbul_ch4_selected_visualizations_summary.json`；单图地图HTML保存在`poi_istanbul_spatial_maps/`子目录。
 
 消融指标、超参数指标和图分别写入 `poi_istanbul_ch3_ablation_<profile>.csv`、`poi_istanbul_ch4_ablation_<profile>.csv`、`poi_istanbul_ch4_hyperparameters_<profile>.csv` 及其汇总JSON和PNG文件。
 
